@@ -1,0 +1,101 @@
+# DELIB MDT Resource Communication Contract
+
+This document is the `v1.0.0` contract for resources that talk to `DELIB_MDT`. The resource is standalone Lua 5.4 with vanilla HTML/CSS/JS NUI. It has zero ESX, QBCore, `ox_lib`, `ox_target`, or `oxmysql` dependencies.
+
+`DELIB_MDT` owns the patrol monitor, MDT workspace, records, LPR history, ID/document cards, and `data/mdt_store.json`. `DELIB_Core` remains the optional source of live officer duty, incidents, registered peds/vehicles, traffic stops, and pursuits.
+
+## Integration guide
+
+1. `ensure DELIB_MDT` (or `delib_mdt`).
+2. Optional: start `DELIB_Core` / `Delib_Core`, `DELIB_Interactions` / `Delib_Interact_FiveM`, and `DELIB_Notifications` / `Delib_Notifications_FiveM`.
+3. Call the client or server exports below. Missing optional resources never block MDT startup.
+4. Do not write `data/mdt_store.json` from another resource.
+
+## Optional suite detection
+
+Runtime detection tries the configured name plus common casing variants:
+
+| Suite piece | Names tried |
+| --- | --- |
+| Core | `Config.CoreResourceName`, `DELIB_Core`, `Delib_Core`, `delib_core` |
+| Interactions | `Config.InteractionsResourceName`, `DELIB_Interactions`, `Delib_Interact_FiveM`, `delib_interactions`, `delib_interact_fivem` |
+| Notifications | `Config.NotificationsResourceName`, `DELIB_Notifications`, `Delib_Notifications_FiveM`, `delib_notifications`, `delib_notifications_fivem` |
+
+When Interactions is running, the MDT registers `Open Police Computer` and `Toggle Patrol Monitor` vehicle actions plus `Check ID` and `Hand Paperwork` ped actions through `WorldInteractionApi` (`RegisterAction`).
+
+When Notifications is running, LPR hits and print confirmations go through the `Notify` export.
+
+When Core is running, the client reads `GetLocalOfficer`, `GetSyncedIncident`, and `GetSyncedNpcs`, and duty buttons call `RequestAvailability`.
+
+## Config
+
+| Key | Default | Notes |
+| --- | --- | --- |
+| `OpenKey` | `F11` | Full workspace |
+| `OverviewKey` / `LprKey` / `LookupKey` / `RecordsKey` / `DispatchKey` / `MapKey` | `F1` `F2` `F5` `F6` `F7` `F8` | Tab shortcuts |
+| `LockKey` | `L` | Lock front plate |
+| `IdCardDismissKey` | `BACKSLASH` | Approved exception to letter/number/F-key binds |
+| `DevCommands` | `true` | Enables `/delib_mdt*` commands |
+| `StoreFile` | `data/mdt_store.json` | Server JSON store |
+| `SaveDebounceMs` | `1500` | Debounced disk writes |
+| `DefaultOfficer` | Jack Villa / 923 / LSPD | Copied onto new records |
+| `LprRange` | `20.0` | Metres ahead/behind |
+| `RequireEmergencyVehicle` | `true` | Monitor and workspace need an emergency vehicle |
+
+## Client exports (`PoliceComputerApi` / `PoliceComputerAppApi`)
+
+| Export | Arguments | Result |
+| --- | --- | --- |
+| `ToggleMonitor` | | boolean hidden |
+| `SetMonitorSuppressed` | `owner, suppressed` | none |
+| `MonitorHidden` | | boolean |
+| `MonitorSuppressed` | | boolean |
+| `OpenWorkspace` | | boolean |
+| `IsWorkspaceOpen` | | boolean |
+| `ShowIdCard` | `ped` | boolean |
+| `ShowStateIdCard` | `ped` | boolean |
+| `ShowDocuments` | `driver, vehicle` | boolean |
+| `LogTow` | `plate, model, color, x, y, z, source` | boolean |
+| `RegisterApp` | `id, title` | boolean |
+| `CreateCase` | `summary, location, narrative` | case number (server authoritative) |
+| `AttachEvidence` | `caseNumber, evidenceId, description, location, handler, action` | boolean |
+| `AddFinding` | `caseNumber, heading, text` | boolean |
+| `GetCaseDisposition` | `caseNumber` | `outcome\|reviewed-at` or `""` |
+
+## Server exports (`TowLogApi` / case API)
+
+| Export | Arguments | Result |
+| --- | --- | --- |
+| `LogTow` | `plate, model, color, x, y, z, source` | `{ ok, data }` |
+| `CreateCase` | `summary, location, narrative` | case number |
+| `AttachEvidence` | `caseNumber, evidenceId, description, location, handler, action` | boolean |
+| `AddFinding` | `caseNumber, heading, text` | boolean |
+| `GetCaseDisposition` | `caseNumber` | string |
+| `CaseExists` | `caseNumber` | boolean |
+| `GetPendingHandover` | `name` | `Citation` / `Warning` / `Report` or nil |
+| `MarkHandoverDelivered` | `name` | boolean |
+
+`HandoverApi` pending items last `Config.HandoverLifetimeSec` (default 600). Printed citations, warnings, and incident reports register a pending handover.
+
+## Events
+
+| Event | Side | Payload |
+| --- | --- | --- |
+| `delib_mdt:server:ready` | client → server | none |
+| `delib_mdt:client:state` | server → client | MDT snapshot |
+| `delib_mdt:server:search` | client → server | `query, mode` |
+| `delib_mdt:client:searchResult` | server → client | `{ people, vehicles, label }` |
+| `delib_mdt:server:saveRecord` | client → server | record table |
+| `delib_mdt:server:saveDraft` | client → server | draft snapshot |
+| `delib_mdt:client:lprAlert` | server → client | plate hit |
+| `delib_mdt:client:printed` | server → client | numbered receipt |
+
+## Store schema
+
+`data/mdt_store.json` holds `records`, `hotlist`, `safetyFlags`, `drafts`, `towLog`, `officers`, `people`, `registryPeople`, `registryVehicles`, `customCharges`, `sequences`, `callLog`, and `recentSearches`.
+
+Incident numbers are `LSPD` + year + four-digit sequence. Other records use `CIT` / `WRN` / `ARR` prefixes. Evidence custody is append-only.
+
+## NUI preview
+
+`html/index.html?preview=monitor|overview|lpr|lookup|records|id|docs` renders demo state without FiveM.

@@ -1,0 +1,333 @@
+DelibMdt = DelibMdt or {}
+
+local World = DelibMdt.World
+local LprClient = DelibMdt.LprClient
+local Nui = DelibMdt.Nui
+local Notify = DelibMdt.Notify
+
+local workspaceOpen = false
+local monitorUserHidden = false
+local card = nil
+local documents = nil
+local docIndex = 1
+local lastState = {}
+local location = { street = '', postal = '', describe = '', x = 0.0, y = 0.0 }
+
+local function mapping(name, desc, key, command)
+    RegisterCommand(command, function()
+        ExecuteCommand(name)
+    end, false)
+    RegisterKeyMapping(command, desc, 'keyboard', DelibMdt.Keys.MappingName(key) or key)
+end
+
+RegisterCommand('delib_mdt_open', function()
+    TriggerEvent('delib_mdt:client:toggleWorkspace')
+end, false)
+RegisterKeyMapping('delib_mdt_open', 'Open DELIB MDT workspace', 'keyboard', Config.OpenKey or 'F11')
+
+RegisterCommand('delib_mdt_tab_overview', function()
+    TriggerEvent('delib_mdt:client:openTab', 'overview')
+end, false)
+RegisterKeyMapping('delib_mdt_tab_overview', 'MDT Overview', 'keyboard', Config.OverviewKey or 'F1')
+
+RegisterCommand('delib_mdt_tab_lpr', function()
+    TriggerEvent('delib_mdt:client:openTab', 'lpr')
+end, false)
+RegisterKeyMapping('delib_mdt_tab_lpr', 'MDT LPR', 'keyboard', Config.LprKey or 'F2')
+
+RegisterCommand('delib_mdt_tab_lookup', function()
+    TriggerEvent('delib_mdt:client:openTab', 'lookup')
+end, false)
+RegisterKeyMapping('delib_mdt_tab_lookup', 'MDT Lookup', 'keyboard', Config.LookupKey or 'F5')
+
+RegisterCommand('delib_mdt_tab_records', function()
+    TriggerEvent('delib_mdt:client:openTab', 'records')
+end, false)
+RegisterKeyMapping('delib_mdt_tab_records', 'MDT Records', 'keyboard', Config.RecordsKey or 'F6')
+
+RegisterCommand('delib_mdt_tab_dispatch', function()
+    TriggerEvent('delib_mdt:client:openTab', 'dispatch')
+end, false)
+RegisterKeyMapping('delib_mdt_tab_dispatch', 'MDT Dispatch', 'keyboard', Config.DispatchKey or 'F7')
+
+RegisterCommand('delib_mdt_tab_map', function()
+    TriggerEvent('delib_mdt:client:openTab', 'map')
+end, false)
+RegisterKeyMapping('delib_mdt_tab_map', 'MDT Map', 'keyboard', Config.MapKey or 'F8')
+
+RegisterCommand('delib_mdt_lock', function()
+    LprClient.ToggleLock()
+end, false)
+RegisterKeyMapping('delib_mdt_lock', 'MDT lock front plate', 'keyboard', Config.LockKey or 'L')
+
+RegisterCommand('delib_mdt_dismiss_card', function()
+    TriggerEvent('delib_mdt:client:dismissCard')
+end, false)
+RegisterKeyMapping('delib_mdt_dismiss_card', 'Dismiss MDT ID card', 'keyboard', '\\')
+
+local function canUseWorkspace()
+    local veh = World.PlayerVehicle()
+    return veh ~= 0 and World.IsEmergencyVehicle(veh)
+end
+
+local function pushHud()
+    local lpr = LprClient.State()
+    Nui.Send({
+        action = 'hud',
+        workspaceOpen = workspaceOpen,
+        monitorVisible = DelibMdt.MonitorVisible() and canUseWorkspace() and not workspaceOpen and not monitorUserHidden,
+        inVehicle = canUseWorkspace(),
+        location = location,
+        lpr = {
+            front = LprClient.FrontDisplay(),
+            rear = lpr.rearPlate,
+            frontOn = lpr.frontOn,
+            rearOn = lpr.rearOn,
+            locked = lpr.locked,
+            chip = LprClient.Chip(),
+            frontAlerts = lpr.frontAlerts,
+            rearAlerts = lpr.rearAlerts,
+            frontVehicle = lpr.frontVehicle,
+            rearVehicle = lpr.rearVehicle,
+        },
+        duty = lastState.duty,
+        activeCall = lastState.activeCall,
+        newCall = lastState.newCall,
+        lprHit = lastState.lprHit,
+        officer = lastState.officer,
+        card = card,
+        documents = documents,
+        docIndex = docIndex,
+        player = { x = location.x, y = location.y },
+    })
+end
+
+local function setWorkspace(open, tab)
+    if open and not canUseWorkspace() then
+        Notify.Send('MDT', 'Sit in an emergency vehicle to open the MDT.', 'warning')
+        return
+    end
+    workspaceOpen = open and true or false
+    DelibMdt.SetWorkspaceOpen(workspaceOpen)
+    Nui.Focus(workspaceOpen or card ~= nil or documents ~= nil)
+    if workspaceOpen then
+        World.ScanNearby()
+        TriggerServerEvent('delib_mdt:server:ready')
+        Nui.Send({ action = 'open', tab = tab or 'overview', state = lastState })
+    else
+        Nui.Send({ action = 'close' })
+        if not card and not documents then
+            Nui.Focus(false)
+        end
+    end
+    pushHud()
+end
+
+RegisterNetEvent('delib_mdt:client:openWorkspace', function()
+    setWorkspace(true, 'overview')
+end)
+
+RegisterNetEvent('delib_mdt:client:closeWorkspace', function()
+    setWorkspace(false)
+end)
+
+RegisterNetEvent('delib_mdt:client:toggleWorkspace', function()
+    setWorkspace(not workspaceOpen)
+end)
+
+RegisterNetEvent('delib_mdt:client:openTab', function(tab)
+    if not workspaceOpen then
+        setWorkspace(true, tab)
+    else
+        Nui.Send({ action = 'tab', tab = tab })
+    end
+end)
+
+RegisterNetEvent('delib_mdt:client:toggleMonitor', function()
+    monitorUserHidden = not monitorUserHidden
+    Notify.Send('MDT', monitorUserHidden and 'Patrol monitor hidden.' or 'Patrol monitor shown.', 'info')
+    pushHud()
+end)
+
+RegisterNetEvent('delib_mdt:client:monitorChanged', function(hidden)
+    monitorUserHidden = hidden and true or false
+    pushHud()
+end)
+
+RegisterNetEvent('delib_mdt:client:state', function(state)
+    lastState = state or {}
+    LprClient.SetHotlist(lastState.hotlist)
+    Nui.Send({ action = 'state', state = lastState })
+    pushHud()
+end)
+
+RegisterNetEvent('delib_mdt:client:searchResult', function(result)
+    Nui.Send({ action = 'searchResult', result = result })
+end)
+
+RegisterNetEvent('delib_mdt:client:recordSaved', function(record)
+    Nui.Send({ action = 'recordSaved', record = record })
+end)
+
+RegisterNetEvent('delib_mdt:client:location', function(info)
+    location = info or location
+    pushHud()
+end)
+
+RegisterNetEvent('delib_mdt:client:postal', function(found)
+    if found and found.x and found.y then
+        SetNewWaypoint(found.x + 0.0, found.y + 0.0)
+        Notify.Send('MDT', 'Waypoint set to postal ' .. tostring(found.code), 'success')
+        Nui.Send({ action = 'postal', postal = found })
+    else
+        Notify.Send('MDT', 'Postal not found.', 'error')
+    end
+end)
+
+local function showCardPayload(payload, docs)
+    card = docs and nil or payload
+    documents = docs
+    docIndex = 1
+    DelibMdt.SetCardOpen(true)
+    Nui.Focus(workspaceOpen or true)
+    Nui.Send({ action = 'card', card = card, documents = documents, docIndex = docIndex, draggable = workspaceOpen })
+    pushHud()
+end
+
+RegisterNetEvent('delib_mdt:client:idcard', function(payload)
+    showCardPayload(payload, nil)
+end)
+
+RegisterNetEvent('delib_mdt:client:documents', function(cards)
+    showCardPayload(nil, cards)
+end)
+
+RegisterNetEvent('delib_mdt:client:dismissCard', function()
+    card = nil
+    documents = nil
+    DelibMdt.SetCardOpen(false)
+    Nui.Send({ action = 'dismissCard' })
+    if not workspaceOpen then
+        Nui.Focus(false)
+    end
+    pushHud()
+end)
+
+RegisterNetEvent('delib_mdt:client:showId', function(ped, kind)
+    ped = ped or World.ClosestPed(4.0)
+    local person = World.DescribePed(ped)
+    if not person then
+        Notify.Send('MDT', 'No person nearby.', 'warning')
+        return
+    end
+    TriggerServerEvent('delib_mdt:server:rememberWorld', { people = { person } })
+    TriggerServerEvent('delib_mdt:server:idcard', person, kind)
+end)
+
+RegisterNetEvent('delib_mdt:client:showDocuments', function(driver, vehicle)
+    driver = driver or World.ClosestPed(4.0)
+    vehicle = vehicle or (driver ~= 0 and GetVehiclePedIsIn(driver, false) or 0)
+    local person = World.DescribePed(driver)
+    local veh = vehicle ~= 0 and World.DescribeVehicle(vehicle) or nil
+    if not person then
+        Notify.Send('MDT', 'No driver nearby.', 'warning')
+        return
+    end
+    TriggerServerEvent('delib_mdt:server:rememberWorld', { people = { person }, vehicles = veh and { veh } or {} })
+    TriggerServerEvent('delib_mdt:server:documents', person, veh)
+end)
+
+RegisterNetEvent('delib_mdt:client:checkId', function(ctx)
+    local entity = ctx and ctx.entity
+    if entity and IsPedInAnyVehicle(entity, false) then
+        TriggerEvent('delib_mdt:client:showDocuments', entity, GetVehiclePedIsIn(entity, false))
+    else
+        TriggerEvent('delib_mdt:client:showId', entity)
+    end
+end)
+
+RegisterNetEvent('delib_mdt:client:handPaperwork', function()
+    Notify.Send('MDT', 'Paperwork handed over.', 'success')
+end)
+
+RegisterNetEvent('delib_mdt:client:runSeed', function()
+    TriggerServerEvent('delib_mdt:server:seed')
+end)
+
+if Config.DevCommands then
+    RegisterCommand('delib_mdt', function()
+        TriggerEvent('delib_mdt:client:toggleWorkspace')
+    end, false)
+    RegisterCommand('delib_mdt_monitor', function()
+        TriggerEvent('delib_mdt:client:toggleMonitor')
+    end, false)
+    RegisterCommand('delib_mdt_id', function()
+        TriggerEvent('delib_mdt:client:showId')
+    end, false)
+    RegisterCommand('delib_mdt_docs', function()
+        TriggerEvent('delib_mdt:client:showDocuments')
+    end, false)
+end
+
+CreateThread(function()
+    TriggerServerEvent('delib_mdt:server:ready')
+    while true do
+        local now = GetGameTimer()
+        LprClient.Tick(now)
+        local street, coords = World.StreetAndPostal()
+        if coords then
+            location.x, location.y = coords.x, coords.y
+            location.street = street or ''
+            if now - (location._asked or 0) > 1000 then
+                location._asked = now
+                TriggerServerEvent('delib_mdt:server:nearestPostal', coords.x, coords.y, street)
+            end
+        end
+        local officer, incident = World.SyncCoreCall()
+        if officer and officer.availability and lastState.duty ~= officer.availability then
+            lastState.duty = officer.availability
+        end
+        if incident and (not lastState.activeCall or lastState.activeCall.incidentId ~= incident.incidentId) then
+            TriggerServerEvent('delib_mdt:server:setCall', {
+                incidentId = incident.incidentId,
+                type = incident.title or incident.typeId,
+                title = incident.title,
+                location = incident.location and ((incident.location.postal or '') .. ' ' .. (incident.location.street or '')) or '',
+                postal = incident.location and incident.location.postal,
+                street = incident.location and incident.location.street,
+                advisory = incident.description or '',
+                caution = incident.priority == 1 and 'CAUTION: priority call.' or '',
+                x = incident.location and incident.location.x,
+                y = incident.location and incident.location.y,
+            })
+        end
+        if documents then
+            if IsControlJustPressed(0, 174) then
+                docIndex = DelibMdt.Documents.Cycle(docIndex, #documents, -1)
+                Nui.Send({ action = 'card', documents = documents, docIndex = docIndex, draggable = workspaceOpen })
+            elseif IsControlJustPressed(0, 175) then
+                docIndex = DelibMdt.Documents.Cycle(docIndex, #documents, 1)
+                Nui.Send({ action = 'card', documents = documents, docIndex = docIndex, draggable = workspaceOpen })
+            end
+        end
+        pushHud()
+        Wait(200)
+    end
+end)
+
+CreateThread(function()
+    while true do
+        if workspaceOpen then
+            DisableControlAction(0, 1, true)
+            DisableControlAction(0, 2, true)
+            DisableControlAction(0, 24, true)
+            DisableControlAction(0, 25, true)
+            DisableControlAction(0, 199, true)
+            DisableControlAction(0, 200, true)
+            if IsDisabledControlJustPressed(0, 200) or IsControlJustPressed(0, 322) then
+                setWorkspace(false)
+            end
+        end
+        Wait(0)
+    end
+end)

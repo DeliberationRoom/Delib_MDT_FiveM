@@ -1,1 +1,72 @@
-# Delib_MDT_FiveM
+# DELIB MDT (FiveM)
+
+Standalone patrol monitor and police computer for FiveM, ported from Hanson's revamped LSPDFR `LSPDFRPoliceComputer` MDT.
+
+Compact in-car monitor, full landscape workspace, LPR, lookup, records, dispatch, map, San Andreas ID / driver documents, and server-authoritative JSON persistence. Zero framework dependencies: no ESX, QBCore, `ox_lib`, `ox_target`, or `oxmysql`.
+
+The full export, event, and config contract lives in [`docs/API_CONTRACT.md`](docs/API_CONTRACT.md).
+
+## Installation
+
+1. Place this folder in the FiveM server `resources/` directory. The resource name can be `DELIB_MDT` or `delib_mdt`.
+2. Add it to `server.cfg`:
+
+```cfg
+ensure DELIB_MDT
+```
+
+3. Optional: start `DELIB_Core` / `Delib_Core`, `DELIB_Interactions` / `Delib_Interact_FiveM`, and `DELIB_Notifications` / `Delib_Notifications_FiveM`. The MDT auto-detects those resources by common casing and stays 100% standalone when they are absent.
+
+## Using it
+
+Sit in an emergency vehicle.
+
+- **Compact Patrol Monitor:** live front/rear LPR plates (blank when no plate is in view unless locked), `SCANNING` / `HIT` / `OFF`, duty status, street and postal, active call, and `NEW CALL` / `LPR HIT` badges. Toggle with `/delib_mdt_monitor` or the Interactions wheel.
+- **Full workspace:** `F11` or `/delib_mdt`. Tabs: `F1` Overview, `F2` LPR, `F5` Lookup, `F6` Records, `F7` Dispatch, `F8` Map.
+- **LPR lock:** `L` holds the front plate after it leaves view.
+- **ID / documents card:** stays up until `\` (backslash) or Close. Driver documents cycle with `<` / `>` or Left/Right arrows.
+
+Overview is **Active Call First**: call type, location/postal, advisory and CAUTION text, ON CALL timer, Waypoint, End + Available, and **New Report** in the middle of the call card. Default officer is Unit `923`, `Jack Villa`, `LSPD`.
+
+## Records
+
+Incident reports number as `LSPD20260001`. Citations, warnings, and arrests use `CIT`, `WRN`, and `ARR` numbers. Drafts autosave to the server store. VOID keeps the number; RESTORE brings the record back. PRINT writes a numbered receipt and plays a Web Audio printer sound. Simulated court records a roleplay outcome only.
+
+LPR History lists **only non-clean plates**: STOLEN, BOLO, WANTED, HOTLIST, REG EXPIRED, UNINSURED, LIC SUSPENDED.
+
+## Persistence
+
+The server owns records, cases, evidence, local hotlist, officer-safety flags, drafts, tow log, and officer profiles in `data/mdt_store.json`, saved with `SaveResourceFile` / `LoadResourceFile` and a short debounce.
+
+## Keybinds
+
+Letter, number, and F-keys only. The approved exception is backslash (`\`) for dismissing the ID/documents card.
+
+## Developer commands
+
+When `Config.DevCommands = true`:
+
+```
+/delib_mdt
+/delib_mdt_monitor
+/delib_mdt_id
+/delib_mdt_docs
+/delib_mdt_seed
+```
+
+## Tests
+
+From the resource root:
+
+```bash
+luac5.4 -p config.lua fxmanifest.lua shared/*.lua client/*.lua server/*.lua tests/*.lua
+lua5.4 tests/run_tests.lua
+node --check html/app.js
+```
+
+Open `html/index.html?preview=monitor` (or `overview`, `lpr`, `lookup`, `records`, `id`, `docs`) in a browser to preview the NUI.
+
+## Credits
+
+- Postal data: "new postals" by BlockBa5her (MIT). See `data/POSTALS-LICENSE.txt`.
+- Original MDT design: Hanson's LSPDFR Police Computer.

@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DELIB MDT</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app">
+    <section id="monitor" class="monitor hidden">
+      <header class="monitor-head">
+        <div>
+          <div class="kicker">PATROL MONITOR</div>
+          <div id="mon-unit" class="unit-line">UNIT 923 · LSPD</div>
+        </div>
+        <div class="badges">
+          <span id="badge-call" class="badge hidden">NEW CALL</span>
+          <span id="badge-lpr" class="badge hit hidden">LPR HIT</span>
+          <span id="mon-chip" class="chip scanning">SCANNING</span>
+        </div>
+      </header>
+      <div class="plates">
+        <div class="plate-box">
+          <span>FRONT</span>
+          <strong id="mon-front">--------</strong>
+        </div>
+        <div class="plate-box">
+          <span>REAR</span>
+          <strong id="mon-rear">--------</strong>
+        </div>
+      </div>
+      <div class="monitor-meta">
+        <div><span>STATUS</span><b id="mon-duty">In Service</b></div>
+        <div><span>LOCATION</span><b id="mon-loc">Postal —, —</b></div>
+      </div>
+      <div id="mon-call" class="monitor-call">No active call</div>
+    </section>
+
+    <section id="lpr-popup" class="lpr-popup hidden">
+      <div class="accent"></div>
+      <div class="popup-head">
+        <span>LPR</span>
+        <span id="popup-chip" class="chip scanning">SCANNING</span>
+      </div>
+      <div id="popup-rows"></div>
+    </section>
+
+    <section id="workspace" class="workspace hidden">
+      <aside class="rail">
+        <div class="brand">
+          <div class="brand-mark">MDT</div>
+          <div>
+            <strong>POLICE COMPUTER</strong>
+            <small id="rail-officer">Jack Villa · 923</small>
+          </div>
+        </div>
+        <nav>
+          <button data-tab="overview" class="tab active"><kbd>F1</kbd> Overview</button>
+          <button data-tab="lpr" class="tab"><kbd>F2</kbd> LPR</button>
+          <button data-tab="lookup" class="tab"><kbd>F5</kbd> Lookup</button>
+          <button data-tab="records" class="tab"><kbd>F6</kbd> Records</button>
+          <button data-tab="dispatch" class="tab"><kbd>F7</kbd> Dispatch</button>
+          <button data-tab="map" class="tab"><kbd>F8</kbd> Map</button>
+        </nav>
+        <button id="btn-close" class="ghost">Close (F11)</button>
+      </aside>
+      <main>
+        <header class="topbar">
+          <div>
+            <div class="kicker" id="page-kicker">OVERVIEW</div>
+            <h1 id="page-title">Active Call First</h1>
+          </div>
+          <div class="top-status">
+            <span id="top-duty" class="chip">In Service</span>
+            <span id="top-clock">--:--</span>
+          </div>
+        </header>
+
+        <section id="tab-overview" class="tab-page">
+          <article id="active-call" class="call-card">
+            <div class="call-top">
+              <div>
+                <div class="kicker">ACTIVE CALL</div>
+                <h2 id="call-type">No active call</h2>
+                <p id="call-loc">Stand by for dispatch.</p>
+              </div>
+              <div class="timer">
+                <span>ON CALL</span>
+                <strong id="call-timer">00:00</strong>
+              </div>
+            </div>
+            <p id="call-advisory" class="advisory"></p>
+            <p id="call-caution" class="caution"></p>
+            <div class="call-actions">
+              <button id="btn-waypoint">Waypoint</button>
+              <button id="btn-new-report" class="primary">New Report</button>
+              <button id="btn-end-call" class="danger">End + Available</button>
+            </div>
+          </article>
+          <div class="overview-grid">
+            <article class="panel">
+              <div class="kicker">OFFICER / UNIT</div>
+              <h3 id="ov-officer">Jack Villa</h3>
+              <p id="ov-unit">Unit 923 · LSPD · Badge 923</p>
+            </article>
+            <article class="panel">
+              <div class="kicker">SHIFT TOTALS</div>
+              <div id="totals" class="totals"></div>
+            </article>
+            <article class="panel">
+              <div class="kicker">QUICK CREATE</div>
+              <div class="btn-row wrap">
+                <button data-create="Incident report">Incident Report</button>
+                <button data-create="Citation">Citation</button>
+                <button data-create="Warning">Warning</button>
+                <button data-create="Arrest report">Arrest Report</button>
+              </div>
+            </article>
+            <article class="panel">
+              <div class="kicker">REQUEST BACKUP</div>
+              <div class="btn-row wrap" id="backup-row"></div>
+            </article>
+          </div>
+        </section>
+
+        <section id="tab-lpr" class="tab-page hidden">
+          <div class="lpr-toolbar">
+            <button id="btn-front">FRONT ON</button>
+            <button id="btn-rear">REAR ON</button>
+            <button id="btn-lock">LOCK (L)</button>
+          </div>
+          <div class="plates large">
+            <div class="plate-box"><span>FRONT</span><strong id="lpr-front">--------</strong><em id="lpr-front-flags"></em></div>
+            <div class="plate-box"><span>REAR</span><strong id="lpr-rear">--------</strong><em id="lpr-rear-flags"></em></div>
+          </div>
+          <div class="btn-row">
+            <button id="btn-hotlist">HOTLIST</button>
+            <button id="btn-cite-plate">CITE PLATE</button>
+            <button id="btn-report-plate">REPORT</button>
+            <button id="btn-owner">OWNER &gt;</button>
+          </div>
+          <article class="panel">
+            <div class="kicker">LPR HISTORY · NON-CLEAN ONLY</div>
+            <div id="lpr-history" class="list"></div>
+          </article>
+        </section>
+
+        <section id="tab-lookup" class="tab-page hidden">
+          <div class="search-row">
+            <input id="lookup-q" placeholder="Name, DOB, ID, or plate" />
+            <button data-mode="all" class="mode active">ALL</button>
+            <button data-mode="people" class="mode">PEOPLE</button>
+            <button data-mode="plates" class="mode">PLATES</button>
+            <button id="btn-search" class="primary">Search</button>
+          </div>
+          <div id="detect-label" class="muted">AUTO-DETECT</div>
+          <div id="recent" class="recent"></div>
+          <div id="lookup-results" class="split"></div>
+        </section>
+
+        <section id="tab-records" class="tab-page hidden">
+          <div id="draft-banner" class="banner hidden">
+            Unfinished draft found.
+            <button id="btn-restore-draft">Restore</button>
+            <button id="btn-discard-draft">Discard</button>
+          </div>
+          <div class="search-row">
+            <select id="record-type">
+              <option value="">All types</option>
+              <option>Incident report</option>
+              <option>Citation</option>
+              <option>Warning</option>
+              <option>Arrest report</option>
+            </select>
+            <input id="record-q" placeholder="Search records" />
+            <button data-create="Incident report">New Report</button>
+            <button id="btn-cases">Cases</button>
+            <button id="btn-tow">Tow Log</button>
+          </div>
+          <div id="record-list" class="list"></div>
+          <div id="record-editor" class="editor hidden"></div>
+          <div id="record-detail" class="panel hidden"></div>
+          <div id="cases-view" class="panel hidden"></div>
+          <div id="tow-view" class="panel hidden"></div>
+        </section>
+
+        <section id="tab-dispatch" class="tab-page hidden">
+          <article id="offered-call" class="panel hidden"></article>
+          <article id="dispatch-active" class="panel"></article>
+          <div class="btn-row wrap" id="duty-row"></div>
+          <article class="panel">
+            <div class="kicker">CALL LOG</div>
+            <div id="call-log" class="list"></div>
+          </article>
+        </section>
+
+        <section id="tab-map" class="tab-page hidden">
+          <div class="map-layout">
+            <canvas id="patrol-map" width="980" height="620"></canvas>
+            <aside class="panel">
+              <div class="kicker">POSTAL LOOKUP</div>
+              <div class="search-row">
+                <input id="postal-q" placeholder="Postal code" />
+                <button id="btn-postal" class="primary">GO TO POSTAL</button>
+              </div>
+              <div class="kicker">SETTINGS</div>
+              <label>Officer name <input id="set-name" /></label>
+              <label>Unit <input id="set-unit" /></label>
+              <label>Department <input id="set-dept" /></label>
+              <label>Badge <input id="set-badge" /></label>
+              <button id="btn-save-officer">Save Officer</button>
+              <div class="kicker">LPR ALERTS</div>
+              <div id="alert-toggles"></div>
+            </aside>
+          </div>
+        </section>
+      </main>
+    </section>
+
+    <section id="id-card" class="id-card hidden">
+      <div class="id-head">
+        <span>STATE OF SAN ANDREAS</span>
+        <button id="card-close">Close</button>
+      </div>
+      <div id="card-body"></div>
+      <div id="card-cycle" class="cycle hidden">
+        <button id="doc-prev">&lt;</button>
+        <span id="doc-count">1/3</span>
+        <button id="doc-next">&gt;</button>
+      </div>
+      <div class="id-foot">Dismiss with \ or Close</div>
+    </section>
+
+    <div id="receipt" class="receipt hidden"></div>
+    <div id="confirm" class="modal hidden">
+      <div class="panel">
+        <p id="confirm-text">End the active call?</p>
+        <div class="btn-row">
+          <button id="confirm-yes" class="danger">Confirm</button>
+          <button id="confirm-no">Cancel</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>
