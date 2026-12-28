@@ -4,7 +4,7 @@
   const preview = new URLSearchParams(location.search).get('preview');
 
   const state = {
-    tab: 'overview',
+    tab: 'dispatch',
     mode: 'all',
     officer: { name: 'Jack Villa', badge: '923', department: 'LSPD', unit: '923' },
     duty: 'In Service',
@@ -125,6 +125,7 @@
 
   function setTab(tab) {
     state.tab = tab;
+    document.querySelector('#workspace main').scrollTop = 0;
     document.querySelectorAll('.tab').forEach((btn) => btn.classList.toggle('active', btn.dataset.tab === tab));
     document.querySelectorAll('.tab-page').forEach((page) => show(page, page.id === 'tab-' + tab));
     const titles = {
@@ -137,7 +138,7 @@
     };
     $('page-kicker').textContent = titles[tab][0];
     $('page-title').textContent = titles[tab][1];
-    if (tab === 'overview') nui('clearBadges', { kind: 'call' });
+    if (tab === 'overview' || tab === 'dispatch') nui('clearBadges', { kind: 'call' });
     if (tab === 'lpr') nui('clearBadges', { kind: 'lpr' });
     render();
   }
@@ -152,6 +153,11 @@
     $('mon-unit').textContent = 'UNIT ' + (state.officer.unit || '923') + ' · ' + (state.officer.department || 'LSPD');
     $('mon-front').textContent = plateText(hud.lpr.locked ? hud.lpr.front : hud.lpr.front);
     $('mon-rear').textContent = plateText(hud.lpr.rear);
+    for (const side of ['front','rear']) {
+      const plate = $('mon-' + side);
+      if (!hud.lpr[side+'On']) plate.textContent = 'OFF';
+      plate.parentElement.classList.toggle('flagged', !!hud.lpr[side+'On'] && !!hud.lpr[side+'Alerts']?.length);
+    }
     $('mon-chip').textContent = hud.lpr.chip || 'SCANNING';
     $('mon-chip').className = 'chip ' + String(hud.lpr.chip || 'SCANNING').toLowerCase();
     $('mon-duty').textContent = state.duty || 'In Service';
@@ -174,7 +180,7 @@
     $('call-caution').textContent = call ? (call.caution || '') : '';
     $('ov-officer').textContent = state.officer.name;
     $('ov-unit').textContent = 'Unit ' + state.officer.unit + ' · ' + state.officer.department + ' · Badge ' + state.officer.badge;
-    $('rail-officer').textContent = state.officer.name + ' · ' + state.officer.unit;
+    $('rail-officer').textContent = state.officer.department + '   UNIT ' + state.officer.unit;
     $('top-duty').textContent = state.duty;
     const totals = [
       ['CALLS', state.shift.calls], ['STOPS', state.shift.stops], ['CITATIONS', state.shift.citations],
@@ -331,18 +337,102 @@
       '</div>';
   }
 
+  let viewingOffer = false;
+  let dispatchSignature;
   function renderDispatch() {
+    const active = state.activeCall;
+    const offer = state.offeredCall;
+    if (!offer) viewingOffer = false;
+    const pending = offer && (viewingOffer || !active);
+    const call = pending ? offer : active;
+    $('position').textContent = hud.location.describe || hud.location.street || '';
+    $('lpr-status').textContent = 'LPR ' + (hud.lpr.chip === 'OFF' ? 'OFF' : 'ON');
+    $('terminal-note').textContent = active ? 'ON CALL' : 'STANDING BY';
+    const signature = JSON.stringify([active, offer, viewingOffer, state.callLog, state.duty, state.dutyStatuses, state.backupTypes]);
+    if (signature === dispatchSignature) return;
+    dispatchSignature = signature;
+    const add = (parent, tag, text, cls) => {
+      const node = document.createElement(tag);
+      node.textContent = text;
+      if (cls) node.className = cls;
+      parent.appendChild(node);
+      return node;
+    };
+    const summary = (el, item, status) => {
+      el.replaceChildren();
+      add(el, 'small', status, 'pill');
+      add(el, 'strong', item.type || item.title || 'Call');
+      add(el, 'span', item.location || 'Location unknown');
+    };
+    const mine = $('my-call');
+    mine.disabled = !active;
+    mine.classList.toggle('selected', !!active && !pending);
+    if (active) summary(mine, active, 'ACTIVE');
+    else mine.textContent = 'No active call';
     const offered = $('offered-call');
-    if (state.offeredCall) {
-      show(offered, true);
-      offered.innerHTML = '<div class="kicker">OFFERED CALL</div><h3>' + (state.offeredCall.type || '') + '</h3><p>' + (state.offeredCall.location || '') + '</p><button id="btn-accept" class="primary">ACCEPT CALL</button>';
-    } else {
-      show(offered, false);
+    offered.replaceChildren();
+    if (offer) {
+      const row = add(offered, 'button', '', pending ? 'selected' : '');
+      summary(row, offer, 'OFFERED');
+      row.onclick = () => { viewingOffer = true; renderDispatch(); };
+    } else add(offered, 'span', 'No calls available', 'muted');
+    const log = $('call-log');
+    log.replaceChildren();
+    for (const item of Object.values(state.callLog || {}).reverse()) {
+      add(log, 'strong', item.name);
+      add(log, 'span', item.location || '');
     }
-    $('dispatch-active').innerHTML = '<div class="kicker">ACTIVE CALL</div><h3>' + (state.activeCall ? state.activeCall.type : 'None') + '</h3><p>' + (state.activeCall ? state.activeCall.location : 'No assigned call') + '</p>';
-    $('duty-row').innerHTML = state.dutyStatuses.map((status) => '<button data-duty="' + status + '">' + status + '</button>').join('');
-    $('call-log').innerHTML = (state.callLog || []).map((item) => '<div class="row"><div>' + item.name + '</div><span>' + (item.location || '') + '</span></div>').join('') || '<div class="muted">No calls finished this shift.</div>';
+    if (!log.childNodes.length) add(log,'span','No completed calls','muted');
+    const detail = $('dispatch-active');
+    detail.replaceChildren();
+    if (call) {
+      add(detail, 'small', pending ? 'OFFERED' : 'ACTIVE', 'pill');
+      add(detail, 'h2', call.type || call.title || 'Call');
+      add(detail, 'p', call.location || 'Location unknown');
+      if (!pending) add(detail,'time',$('call-timer').textContent).id = 'elapsed';
+      for (const [title,value] of [['DETAILS',call.details || call.advisory || call.description],['SUSPECT',call.suspect],['CAUTION',call.caution],['UPDATES',call.updates]]) {
+        if (!value) continue;
+        const row = add(detail,'div','','brief-row');
+        add(row,'small',title);
+        add(row,'span',Array.isArray(value) ? value.map(v => v.text || v.message || v).join('\n') : value, title === 'CAUTION' ? 'caution' : '');
+      }
+    } else {
+      add(detail,'h2','No active call');
+      add(detail,'p','Standing by for dispatch.');
+    }
+    show($('accept'), !!pending);
+    $('accept').disabled = !!active;
+    $('end').disabled = !active;
+    $('route').disabled = !call || !Number.isFinite(call.x) || !Number.isFinite(call.y);
+    $('route').onclick = () => nui('waypoint', {x:call.x,y:call.y});
+    $('report').disabled = !active || !!pending;
+    $('duty-row').replaceChildren();
+    for (const status of state.dutyStatuses) {
+      const button = add($('duty-row'),'button',status.toUpperCase(), status === state.duty ? 'selected' : '');
+      button.dataset.duty = status;
+    }
+    $('backup-list').replaceChildren();
+    for (const kind of state.backupTypes) add($('backup-list'),'button',kind).dataset.backup = kind;
   }
+
+  $('my-call').onclick = () => { viewingOffer = false; renderDispatch(); };
+  $('accept').onclick = () => nui('acceptCall');
+  $('report').onclick = () => $('btn-new-report').click();
+  $('end').onclick = () => $('btn-end-call').click();
+  $('new-record').onclick = () => openEditor('Incident report');
+  $('backup').onclick = () => $('backup-list').classList.toggle('hidden');
+  $('history').onclick = () => { setTab('lpr'); $('lpr-history').scrollIntoView(); };
+  $('map-open').onclick = () => setTab('map');
+  $('settings-open').onclick = () => { setTab('map'); $('tab-map').querySelector('aside').scrollIntoView(); };
+  $('quick').onsubmit = ev => {
+    ev.preventDefault();
+    const q = $('quick-q').value.trim();
+    if (!q) return;
+    document.querySelector('[data-mode="all"]').click();
+    $('lookup-q').value = q;
+    setTab('lookup');
+    $('btn-search').click();
+  };
 
   function drawMap() {
     const canvas = $('patrol-map');
@@ -450,7 +540,8 @@
     const mm = String(Math.floor(elapsed / 60)).padStart(2, '0');
     const ss = String(elapsed % 60).padStart(2, '0');
     $('call-timer').textContent = state.activeCall ? (mm + ':' + ss) : '00:00';
-    $('top-clock').textContent = new Date().toLocaleTimeString();
+    if ($('elapsed')) $('elapsed').textContent = 'ELAPSED  ' + $('call-timer').textContent;
+    $('top-clock').textContent = new Date().toTimeString().slice(0,5);
   }
 
   function playPrint() {
@@ -507,7 +598,7 @@
       const rec = state.records.find((r) => r.id === t.dataset.edit);
       if (rec) { editor = JSON.parse(JSON.stringify(rec)); renderEditor(true); }
     }
-    if (t.id === 'btn-accept') nui('acceptCall');
+
   });
   $('btn-search').addEventListener('click', () => {
     const query = $('lookup-q').value;
@@ -599,6 +690,11 @@
   $('doc-prev').addEventListener('click', () => { hud.docIndex = hud.docIndex <= 1 ? hud.documents.length : hud.docIndex - 1; renderCard(); });
   $('doc-next').addEventListener('click', () => { hud.docIndex = hud.docIndex >= hud.documents.length ? 1 : hud.docIndex + 1; renderCard(); });
   window.addEventListener('keydown', (ev) => {
+    if (hud.workspaceOpen && !ev.repeat) {
+      const tab = { F1:'overview', F2:'lpr', F5:'lookup', F6:'records', F7:'dispatch', F8:'map' }[ev.key];
+      if (tab) { ev.preventDefault(); setTab(tab); return; }
+      if (ev.key === 'F11') { ev.preventDefault(); nui('close'); return; }
+    }
     if (ev.key === 'Escape') nui('close');
     if ((hud.card || hud.documents) && ev.key === '\\') { hud.card = null; hud.documents = null; nui('dismissCard'); renderCard(); }
     if (hud.documents && ev.key === 'ArrowLeft') $('doc-prev').click();
@@ -618,11 +714,34 @@
 
   window.addEventListener('message', (event) => {
     const data = event.data || {};
-    if (data.action === 'open') { hud.workspaceOpen = true; if (data.state) Object.assign(state, data.state); setTab(data.tab || 'overview'); }
+    if (data.action === 'open') {
+      viewingOffer = false;
+      hud.workspaceOpen = true;
+      if (data.state) Object.assign(state, data.state);
+      setTab(data.tab || 'dispatch');
+    }
     if (data.action === 'close') { hud.workspaceOpen = false; render(); }
     if (data.action === 'tab') setTab(data.tab);
-    if (data.action === 'state') { Object.assign(state, data.state || {}); render(); }
-    if (data.action === 'hud') { Object.assign(hud, data); if (data.officer) state.officer = data.officer; if (data.duty) state.duty = data.duty; if (data.activeCall !== undefined) state.activeCall = data.activeCall; render(); }
+    if (data.action === 'state') {
+      // A complete Lua snapshot omits nil keys when calls are cleared.
+      Object.assign(state, { activeCall:null, offeredCall:null, callStarted:null, draft:null }, data.state || {});
+      if (!state.offeredCall) viewingOffer = false;
+      render();
+    }
+    if (data.action === 'hud') {
+      Object.assign(hud, data);
+      if (data.officer) state.officer = data.officer;
+      if (data.duty) state.duty = data.duty;
+      if (data.activeCall !== undefined) state.activeCall = data.activeCall;
+      // The 200 ms location feed must not rebuild forms while an officer types.
+      renderMonitor();
+      if (hud.workspaceOpen) {
+        renderDispatch();
+        if (state.tab === 'map') drawMap();
+        if (state.tab === 'lpr') renderLpr();
+        if (state.tab === 'overview') renderOverview();
+      }
+    }
     if (data.action === 'searchResult') { lookup = data.result || lookup; renderLookup(); }
     if (data.action === 'recordSaved') { editor = null; render(); }
     if (data.action === 'printed') {
@@ -641,14 +760,15 @@
     const mm = String(Math.floor(elapsed / 60)).padStart(2, '0');
     const ss = String(elapsed % 60).padStart(2, '0');
     $('call-timer').textContent = state.activeCall ? (mm + ':' + ss) : '00:00';
-    $('top-clock').textContent = new Date().toLocaleTimeString();
+    if ($('elapsed')) $('elapsed').textContent = 'ELAPSED  ' + $('call-timer').textContent;
+    $('top-clock').textContent = new Date().toTimeString().slice(0,5);
   }
 
   if (!inGame) {
     document.body.classList.add('preview');
     demo();
     if (preview === 'lpr' || preview === 'lookup' || preview === 'records' || preview === 'dispatch' || preview === 'map') setTab(preview);
-    else if (hud.workspaceOpen) setTab('overview');
+    else if (hud.workspaceOpen) setTab(preview === 'overview' ? 'overview' : 'dispatch');
     render();
     setInterval(tickClock, 1000);
   } else {

@@ -22,7 +22,7 @@ ensure DELIB_MDT
 Sit in an emergency vehicle.
 
 - **Compact Patrol Monitor:** live front/rear LPR plates (blank when no plate is in view unless locked), `SCANNING` / `HIT` / `OFF`, duty status, street and postal, active call, and `NEW CALL` / `LPR HIT` badges. Toggle with `/delib_mdt_monitor` or the Interactions wheel.
-- **Full workspace:** `F11` or `/delib_mdt`. Tabs: `F1` Overview, `F2` LPR, `F5` Lookup, `F6` Records, `F7` Dispatch, `F8` Map.
+- **Full workspace:** `F11` or `/delib_mdt`. Opens on the three-column Dispatch screen. Tabs: `F1` Overview, `F2` LPR, `F5` Lookup, `F6` Records, `F7` Dispatch, `F8` Map.
 - **LPR lock:** `L` holds the front plate after it leaves view.
 - **ID / documents card:** stays up until `\` (backslash) or Close. Driver documents cycle with `<` / `>` or Left/Right arrows.
 

@@ -47,36 +47,19 @@
     </section>
 
     <section id="workspace" class="workspace hidden">
-      <aside class="rail">
-        <div class="brand">
-          <div class="brand-mark">MDT</div>
-          <div>
-            <strong>POLICE COMPUTER</strong>
-            <small id="rail-officer">Jack Villa · 923</small>
-          </div>
-        </div>
+      <header class="rail">
+        <strong id="rail-officer"></strong>
         <nav>
-          <button data-tab="overview" class="tab active"><kbd>F1</kbd> Overview</button>
-          <button data-tab="lpr" class="tab"><kbd>F2</kbd> LPR</button>
-          <button data-tab="lookup" class="tab"><kbd>F5</kbd> Lookup</button>
-          <button data-tab="records" class="tab"><kbd>F6</kbd> Records</button>
-          <button data-tab="dispatch" class="tab"><kbd>F7</kbd> Dispatch</button>
-          <button data-tab="map" class="tab"><kbd>F8</kbd> Map</button>
+          <button data-tab="dispatch" class="tab">DISPATCH <kbd>F7</kbd></button>
+          <button data-tab="lookup" class="tab">LOOKUP <kbd>F5</kbd></button>
+          <button data-tab="records" class="tab">RECORDS <kbd>F6</kbd></button>
+          <button data-tab="map" class="tab">MAP <kbd>F8</kbd></button>
         </nav>
-        <button id="btn-close" class="ghost">Close (F11)</button>
-      </aside>
+        <span id="top-duty" class="chip"></span><time id="top-clock"></time>
+        <button id="btn-close" title="Close MDT (F11)">×</button>
+      </header>
       <main>
-        <header class="topbar">
-          <div>
-            <div class="kicker" id="page-kicker">OVERVIEW</div>
-            <h1 id="page-title">Active Call First</h1>
-          </div>
-          <div class="top-status">
-            <span id="top-duty" class="chip">In Service</span>
-            <span id="top-clock">--:--</span>
-          </div>
-        </header>
-
+        <header class="topbar hidden"><span id="page-kicker"></span><span id="page-title"></span></header>
         <section id="tab-overview" class="tab-page">
           <article id="active-call" class="call-card">
             <div class="call-top">
@@ -186,13 +169,27 @@
         </section>
 
         <section id="tab-dispatch" class="tab-page hidden">
-          <article id="offered-call" class="panel hidden"></article>
-          <article id="dispatch-active" class="panel"></article>
-          <div class="btn-row wrap" id="duty-row"></div>
-          <article class="panel">
-            <div class="kicker">CALL LOG</div>
-            <div id="call-log" class="list"></div>
+          <aside class="queue">
+            <h4>MY CALL</h4>
+            <button id="my-call"></button>
+            <h4>AVAILABLE CALLS</h4>
+            <div id="offered-call"></div>
+            <h4>CALL LOG</h4><div id="call-log"></div>
+          </aside>
+          <article class="brief">
+            <div id="dispatch-active"></div>
+            <div class="call-actions"><button id="route">WAYPOINT</button>
+              <button id="report">NEW REPORT</button><button id="accept" class="primary">ACCEPT CALL</button></div>
           </article>
+          <aside class="operations">
+            <h4>QUICK LOOKUP</h4>
+            <form id="quick"><input id="quick-q" placeholder="Plate / name / DL…" aria-label="Quick lookup"><button class="primary">RUN</button></form>
+            <div class="pair"><button class="tab" data-tab="lpr">PLATE READER</button><button id="history">HISTORY</button></div>
+            <h4>MY STATUS</h4><div id="duty-row"></div>
+            <div class="pair"><button id="end">CLEAR / AVAIL</button><button id="backup">REQ BACKUP</button></div>
+            <div id="backup-list" class="hidden"></div>
+            <h4>TOOLS</h4><div class="pair"><button id="new-record">+ REPORT</button><button id="map-open">MAP</button></div>
+          </aside>
         </section>
 
         <section id="tab-map" class="tab-page hidden">
@@ -216,6 +213,10 @@
           </div>
         </section>
       </main>
+      <footer class="status-strip"><button class="tab" data-tab="lpr" id="lpr-status">LPR</button>
+        <span id="position"></span><span id="terminal-note"></span>
+        <button class="tab" data-tab="overview">TOOLS <kbd>F1</kbd></button><button id="settings-open">SETTINGS</button>
+      </footer>
     </section>
 
     <section id="id-card" class="id-card hidden">

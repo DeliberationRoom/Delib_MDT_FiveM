@@ -113,7 +113,7 @@ local function setWorkspace(open, tab)
     if workspaceOpen then
         World.ScanNearby()
         TriggerServerEvent('delib_mdt:server:ready')
-        Nui.Send({ action = 'open', tab = tab or 'overview', state = lastState })
+        Nui.Send({ action = 'open', tab = tab or 'dispatch', state = lastState })
     else
         Nui.Send({ action = 'close' })
         if not card and not documents then
@@ -124,7 +124,7 @@ local function setWorkspace(open, tab)
 end
 
 RegisterNetEvent('delib_mdt:client:openWorkspace', function()
-    setWorkspace(true, 'overview')
+    setWorkspace(true, 'dispatch')
 end)
 
 RegisterNetEvent('delib_mdt:client:closeWorkspace', function()
