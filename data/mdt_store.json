@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "records": [],
+  "hotlist": [],
+  "safetyFlags": {},
+  "drafts": {},
+  "towLog": [],
+  "officers": {},
+  "people": {},
+  "registryPeople": {},
+  "registryVehicles": {},
+  "customCharges": { "violations": [], "arrests": [] },
+  "sequences": { "incident": {}, "citation": 0, "warning": 0, "arrest": 0, "receipt": 0 },
+  "callLog": [],
+  "recentSearches": {},
+  "settings": {}
+}

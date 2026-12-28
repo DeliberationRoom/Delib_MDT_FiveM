@@ -1,0 +1,164 @@
+DelibMdt = DelibMdt or {}
+
+local Nui = {}
+DelibMdt.Nui = Nui
+
+local focused = false
+
+function Nui.Focus(enable)
+    focused = enable and true or false
+    SetNuiFocus(focused, focused)
+    SetNuiFocusKeepInput(false)
+end
+
+function Nui.IsFocused()
+    return focused
+end
+
+function Nui.Send(payload)
+    SendNUIMessage(payload)
+end
+
+RegisterNUICallback('close', function(_, cb)
+    TriggerEvent('delib_mdt:client:closeWorkspace')
+    cb({ ok = true })
+end)
+
+RegisterNUICallback('search', function(data, cb)
+    DelibMdt.World.ScanNearby()
+    TriggerServerEvent('delib_mdt:server:search', data.query or '', data.mode or 'all')
+    cb({ ok = true })
+end)
+
+RegisterNUICallback('saveRecord', function(data, cb)
+    TriggerServerEvent('delib_mdt:server:saveRecord', data.record or data)
+    cb({ ok = true })
+end)
+
+RegisterNUICallback('voidRecord', function(data, cb)
+    TriggerServerEvent('delib_mdt:server:voidRecord', data.id, data.voided)
+    cb({ ok = true })
+end)
+
+RegisterNUICallback('printRecord', function(data, cb)
+    TriggerServerEvent('delib_mdt:server:printRecord', data.id)
+    cb({ ok = true })
+end)
+
+RegisterNUICallback('saveDraft', function(data, cb)
+    TriggerServerEvent('delib_mdt:server:saveDraft', data)
+    cb({ ok = true })
+end)
+
+RegisterNUICallback('discardDraft', function(_, cb)
+    TriggerServerEvent('delib_mdt:server:discardDraft')
+    cb({ ok = true })
+end)
+
+RegisterNUICallback('toggleHotlist', function(data, cb)
+    TriggerServerEvent('delib_mdt:server:toggleHotlist', data.plate)
+    cb({ ok = true })
+end)
+
+RegisterNUICallback('toggleFlag', function(data, cb)
+    TriggerServerEvent('delib_mdt:server:toggleFlag', data.name, data.flag)
+    cb({ ok = true })
+end)
+
+RegisterNUICallback('addCharge', function(data, cb)
+    TriggerServerEvent('delib_mdt:server:addCharge', data.kind, data.name, data.fine, data.group)
+    cb({ ok = true })
+end)
+
+RegisterNUICallback('linkCase', function(data, cb)
+    TriggerServerEvent('delib_mdt:server:linkCase', data.id, data.caseNumber)
+    cb({ ok = true })
+end)
+
+RegisterNUICallback('addEvidence', function(data, cb)
+    TriggerServerEvent('delib_mdt:server:addEvidence', data.id, data.item)
+    cb({ ok = true })
+end)
+
+RegisterNUICallback('appendCustody', function(data, cb)
+    TriggerServerEvent('delib_mdt:server:appendCustody', data.id, data.evidenceId, data.action)
+    cb({ ok = true })
+end)
+
+RegisterNUICallback('court', function(data, cb)
+    TriggerServerEvent('delib_mdt:server:court', data.id)
+    cb({ ok = true })
+end)
+
+RegisterNUICallback('saveOfficer', function(data, cb)
+    TriggerServerEvent('delib_mdt:server:saveOfficer', data)
+    cb({ ok = true })
+end)
+
+RegisterNUICallback('setDuty', function(data, cb)
+    TriggerServerEvent('delib_mdt:server:setDuty', data.status)
+    local core = DelibMdt.World.CoreResource()
+    if core then
+        pcall(function()
+            exports[core]:RequestAvailability(data.status)
+        end)
+    end
+    cb({ ok = true })
+end)
+
+RegisterNUICallback('endCall', function(_, cb)
+    TriggerServerEvent('delib_mdt:server:endCall')
+    cb({ ok = true })
+end)
+
+RegisterNUICallback('acceptCall', function(_, cb)
+    TriggerServerEvent('delib_mdt:server:acceptCall')
+    cb({ ok = true })
+end)
+
+RegisterNUICallback('requestBackup', function(data, cb)
+    TriggerServerEvent('delib_mdt:server:requestBackup', data.kind)
+    cb({ ok = true })
+end)
+
+RegisterNUICallback('toggleFront', function(_, cb)
+    DelibMdt.LprClient.ToggleFront()
+    cb({ ok = true })
+end)
+
+RegisterNUICallback('toggleRear', function(_, cb)
+    DelibMdt.LprClient.ToggleRear()
+    cb({ ok = true })
+end)
+
+RegisterNUICallback('toggleLock', function(_, cb)
+    DelibMdt.LprClient.ToggleLock()
+    cb({ ok = true })
+end)
+
+RegisterNUICallback('waypoint', function(data, cb)
+    if data.x and data.y then
+        SetNewWaypoint(data.x + 0.0, data.y + 0.0)
+    end
+    cb({ ok = true })
+end)
+
+RegisterNUICallback('gotoPostal', function(data, cb)
+    TriggerServerEvent('delib_mdt:server:lookupPostal', data.code)
+    cb({ ok = true })
+end)
+
+RegisterNUICallback('clearBadges', function(data, cb)
+    TriggerServerEvent('delib_mdt:server:clearBadges', data.kind)
+    cb({ ok = true })
+end)
+
+RegisterNUICallback('dismissCard', function(_, cb)
+    TriggerEvent('delib_mdt:client:dismissCard')
+    cb({ ok = true })
+end)
+
+RegisterNUICallback('seed', function(_, cb)
+    TriggerServerEvent('delib_mdt:server:seed')
+    cb({ ok = true })
+end)

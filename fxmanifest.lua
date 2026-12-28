@@ -1,0 +1,55 @@
+fx_version 'cerulean'
+game 'gta5'
+lua54 'yes'
+
+name 'DELIB_MDT'
+author 'DeliberationRoom'
+description 'DELIB MDT — Standalone patrol monitor and police computer for FiveM'
+version '1.0.0'
+
+ui_page 'html/index.html'
+
+shared_scripts {
+    'config.lua',
+    'shared/json.lua',
+    'shared/constants.lua',
+    'shared/charges.lua',
+    'shared/keys.lua',
+    'shared/lookup.lua',
+    'shared/lpr.lua',
+    'shared/documents.lua',
+    'shared/idcard.lua',
+    'shared/records.lua',
+    'shared/cases.lua',
+    'shared/drafts.lua',
+    'shared/court.lua',
+    'shared/registry.lua',
+    'shared/postals.lua',
+    'shared/handover.lua',
+    'shared/store.lua',
+}
+
+client_scripts {
+    'client/notify.lua',
+    'client/world.lua',
+    'client/lpr.lua',
+    'client/nui.lua',
+    'client/integrations.lua',
+    'client/exports.lua',
+    'client/main.lua',
+}
+
+server_scripts {
+    'server/store.lua',
+    'server/main.lua',
+    'server/exports.lua',
+    'server/commands.lua',
+}
+
+files {
+    'html/index.html',
+    'html/style.css',
+    'html/app.js',
+    'data/postals.json',
+    'data/POSTALS-LICENSE.txt',
+}
