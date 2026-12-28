@@ -242,3 +242,27 @@ main { padding: 14px 16px; overflow: auto; }
 .monitor-head {gap:5px}
 .lpr-popup {width:clamp(182px,13vw,300px);font-size:12px}
 .workspace .map-layout input {min-width:0;max-width:100%}
+
+/* Condensed Dispatch console */
+#monitor {
+  width:clamp(390px,29vw,690px); right:1.6vw; bottom:2.5vh;
+  font-size:clamp(12px,.88vw,21px); padding:0; background:var(--bg);
+  border:.65em solid #14161b; outline:2px solid #363945; border-radius:1em;
+  box-shadow:inset 0 0 0 1px #283245,0 .5em 1em #0006; overflow:hidden;
+}
+#monitor header,#monitor footer {display:flex;align-items:center;gap:1em;background:var(--panel);padding:.45em .8em;font-size:.86em;color:#bfcee4}
+#monitor header strong {background:#1d3c60;padding:.25em .7em;border-bottom:2px solid var(--accent);color:white}
+#mon-duty,#mon-call {color:var(--ok)}
+#mon-duty,#monitor footer strong {margin-left:auto;text-transform:uppercase}
+.mini-grid {display:grid;grid-template-columns:24% 43% 33%;padding:.45em}
+.mini-grid>div {display:grid;gap:.25em;align-content:start;padding:.45em .55em;border-right:1px solid var(--line);min-width:0}
+.mini-grid>div:last-child {border:none}
+.mini-grid small {text-transform:uppercase;color:var(--muted);font-size:.77em;letter-spacing:.05em}
+.mini-grid span,#mon-loc {font-size:.91em;color:#c0cde1}
+#monitor :is(b,span) {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+#mini-detail {font-size:1.15em}
+.mini-plate {display:flex;justify-content:space-between;font:bold 1em monospace;color:var(--muted)}
+.mini-plate b {color:var(--text)}
+#mon-chip {color:var(--ok)}
+#mon-chip.hit,.mini-plate.flagged b {color:#ff8994}
+#id-card {z-index:100}

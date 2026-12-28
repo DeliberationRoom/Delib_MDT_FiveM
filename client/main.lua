@@ -189,7 +189,7 @@ local function showCardPayload(payload, docs)
     documents = docs
     docIndex = 1
     DelibMdt.SetCardOpen(true)
-    Nui.Focus(workspaceOpen or true)
+    Nui.Focus(true)
     Nui.Send({ action = 'card', card = card, documents = documents, docIndex = docIndex, draggable = workspaceOpen })
     pushHud()
 end
@@ -220,8 +220,8 @@ RegisterNetEvent('delib_mdt:client:showId', function(ped, kind)
         Notify.Send('MDT', 'No person nearby.', 'warning')
         return
     end
+    showCardPayload(DelibMdt.IdCard.Build(person, kind), nil)
     TriggerServerEvent('delib_mdt:server:rememberWorld', { people = { person } })
-    TriggerServerEvent('delib_mdt:server:idcard', person, kind)
 end)
 
 RegisterNetEvent('delib_mdt:client:showDocuments', function(driver, vehicle)

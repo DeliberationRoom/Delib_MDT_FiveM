@@ -4,37 +4,18 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>DELIB MDT</title>
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="style.css?v=2" />
 </head>
 <body>
   <div id="app">
     <section id="monitor" class="monitor hidden">
-      <header class="monitor-head">
-        <div>
-          <div class="kicker">PATROL MONITOR</div>
-          <div id="mon-unit" class="unit-line">UNIT 923 · LSPD</div>
-        </div>
-        <div class="badges">
-          <span id="badge-call" class="badge hidden">NEW CALL</span>
-          <span id="badge-lpr" class="badge hit hidden">LPR HIT</span>
-          <span id="mon-chip" class="chip scanning">SCANNING</span>
-        </div>
-      </header>
-      <div class="plates">
-        <div class="plate-box">
-          <span>FRONT</span>
-          <strong id="mon-front">--------</strong>
-        </div>
-        <div class="plate-box">
-          <span>REAR</span>
-          <strong id="mon-rear">--------</strong>
-        </div>
+      <header><b id="mon-unit"></b><strong>DISPATCH</strong><span id="mon-duty"></span></header>
+      <div class="mini-grid">
+        <div><small>MY CALL</small><b id="mon-call"></b><span id="mon-dest"></span></div>
+        <div><small id="mini-status"></small><b id="mini-detail"></b><span id="mini-note"></span></div>
+        <div><small>PLATE READER</small><div class="mini-plate">F <b id="mon-front"></b></div><div class="mini-plate">R <b id="mon-rear"></b></div></div>
       </div>
-      <div class="monitor-meta">
-        <div><span>STATUS</span><b id="mon-duty">In Service</b></div>
-        <div><span>LOCATION</span><b id="mon-loc">Postal —, —</b></div>
-      </div>
-      <div id="mon-call" class="monitor-call">No active call</div>
+      <footer><b id="mon-chip"></b><span id="mon-loc"></span><strong>F11</strong></footer>
     </section>
 
     <section id="lpr-popup" class="lpr-popup hidden">
@@ -244,6 +225,6 @@
       </div>
     </div>
   </div>
-  <script src="app.js"></script>
+  <script src="app.js?v=2"></script>
 </body>
 </html>

@@ -149,7 +149,7 @@
 
   function renderMonitor() {
     show($('monitor'), hud.monitorVisible && !hud.workspaceOpen);
-    show($('lpr-popup'), (preview === 'popup' || (hud.monitorVisible && !hud.workspaceOpen)) && hud.lpr.chip !== 'OFF');
+    show($('lpr-popup'), preview === 'popup');
     $('mon-unit').textContent = 'UNIT ' + (state.officer.unit || '923') + ' · ' + (state.officer.department || 'LSPD');
     $('mon-front').textContent = plateText(hud.lpr.locked ? hud.lpr.front : hud.lpr.front);
     $('mon-rear').textContent = plateText(hud.lpr.rear);
@@ -159,12 +159,15 @@
       plate.parentElement.classList.toggle('flagged', !!hud.lpr[side+'On'] && !!hud.lpr[side+'Alerts']?.length);
     }
     $('mon-chip').textContent = hud.lpr.chip || 'SCANNING';
-    $('mon-chip').className = 'chip ' + String(hud.lpr.chip || 'SCANNING').toLowerCase();
+    $('mon-chip').classList.toggle('hit', !!state.lprHit || hud.lpr.chip === 'HIT');
     $('mon-duty').textContent = state.duty || 'In Service';
     $('mon-loc').textContent = hud.location.describe || ('Postal ' + (hud.location.postal || '—') + ', ' + (hud.location.street || '—'));
-    $('mon-call').textContent = state.activeCall ? ((state.activeCall.type || 'Call') + ' · ' + (state.activeCall.location || '')) : 'No active call';
-    show($('badge-call'), !!state.newCall);
-    show($('badge-lpr'), !!state.lprHit);
+    const call = state.activeCall || state.offeredCall;
+    $('mon-call').textContent = state.activeCall ? 'Active' : state.offeredCall ? 'Offered' : 'Available';
+    $('mon-dest').textContent = state.offeredCall && state.activeCall ? 'New offer' : state.activeCall?.id || 'Dispatch';
+    $('mini-status').textContent = call ? (state.activeCall ? 'Active call' : 'Offered call') : 'Call details';
+    $('mini-detail').textContent = call?.type || call?.title || 'No active call';
+    $('mini-note').textContent = call?.location || 'Standing by';
     $('popup-chip').textContent = hud.lpr.chip || 'SCANNING';
     const rows = [];
     if (hud.lpr.front) rows.push({ plate: hud.lpr.front, camera: 'FRONT', alerts: hud.lpr.frontAlerts || [] });
@@ -194,8 +197,8 @@
   function renderLpr() {
     $('lpr-front').textContent = plateText(hud.lpr.front);
     $('lpr-rear').textContent = plateText(hud.lpr.rear);
-    $('lpr-front-flags').textContent = (hud.lpr.frontAlerts || []).join(' · ');
-    $('lpr-rear-flags').textContent = (hud.lpr.rearAlerts || []).join(' · ');
+    $('lpr-front-flags').textContent = Object.values(hud.lpr.frontAlerts || {}).join(' · ');
+    $('lpr-rear-flags').textContent = Object.values(hud.lpr.rearAlerts || {}).join(' · ');
     $('btn-front').textContent = hud.lpr.frontOn ? 'FRONT ON' : 'FRONT OFF';
     $('btn-rear').textContent = hud.lpr.rearOn ? 'REAR ON' : 'REAR OFF';
     $('btn-lock').textContent = hud.lpr.locked ? 'UNLOCK (L)' : 'LOCK (L)';
@@ -527,6 +530,9 @@
   }
 
   function render() {
+    for (const key of ['records','people','vehicles','backupTypes','recentSearches','cases','towLog']) {
+      if (!Array.isArray(state[key])) state[key] = Object.values(state[key] || {});
+    }
     show($('workspace'), hud.workspaceOpen);
     renderMonitor();
     renderOverview();
@@ -696,7 +702,7 @@
       if (ev.key === 'F11') { ev.preventDefault(); nui('close'); return; }
     }
     if (ev.key === 'Escape') nui('close');
-    if ((hud.card || hud.documents) && ev.key === '\\') { hud.card = null; hud.documents = null; nui('dismissCard'); renderCard(); }
+    if ((hud.card || hud.documents) && (ev.key === '\\' || ev.key === 'Escape')) { hud.card = null; hud.documents = null; nui('dismissCard'); renderCard(); }
     if (hud.documents && ev.key === 'ArrowLeft') $('doc-prev').click();
     if (hud.documents && ev.key === 'ArrowRight') $('doc-next').click();
   });
@@ -742,7 +748,7 @@
         if (state.tab === 'overview') renderOverview();
       }
     }
-    if (data.action === 'searchResult') { lookup = data.result || lookup; renderLookup(); }
+    if (data.action === 'searchResult') { lookup = data.result || lookup; for (const key of ["people","vehicles"]) lookup[key] = Object.values(lookup[key] || {}); renderLookup(); }
     if (data.action === 'recordSaved') { editor = null; render(); }
     if (data.action === 'printed') {
       playPrint();
