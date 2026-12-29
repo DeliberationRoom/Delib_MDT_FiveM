@@ -52,14 +52,6 @@ function World.StreetAndPostal()
     return street, coords
 end
 
-local function vehicleColorName(vehicle)
-    local r, g, b = GetVehicleCustomPrimaryColour(vehicle)
-    if not r then
-        return 'UNKNOWN'
-    end
-    return DelibMdt.Documents and 'SEE RECORD' or 'UNKNOWN'
-end
-
 function World.DescribeVehicle(vehicle)
     if not vehicle or vehicle == 0 or not DoesEntityExist(vehicle) then
         return nil

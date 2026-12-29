@@ -134,7 +134,6 @@ RegisterNetEvent('delib_mdt:server:ready', function()
 end)
 
 RegisterNetEvent('delib_mdt:server:rememberWorld', function(payload)
-    local src = source
     local store = Store.Data()
     payload = payload or {}
     for i = 1, #(payload.people or {}) do

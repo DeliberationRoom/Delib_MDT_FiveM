@@ -6,7 +6,6 @@ DelibMdt.Store = Store
 local Json = DelibMdt.Json
 local StoreLogic = DelibMdt.StoreLogic
 local Postals = DelibMdt.Postals
-local Registry = DelibMdt.Registry
 
 local data = StoreLogic.Empty()
 local dirty = false

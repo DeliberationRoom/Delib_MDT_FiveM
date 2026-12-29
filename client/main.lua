@@ -13,13 +13,6 @@ local docIndex = 1
 local lastState = {}
 local location = { street = '', postal = '', describe = '', x = 0.0, y = 0.0 }
 
-local function mapping(name, desc, key, command)
-    RegisterCommand(command, function()
-        ExecuteCommand(name)
-    end, false)
-    RegisterKeyMapping(command, desc, 'keyboard', DelibMdt.Keys.MappingName(key) or key)
-end
-
 RegisterCommand('delib_mdt_open', function()
     TriggerEvent('delib_mdt:client:toggleWorkspace')
 end, false)

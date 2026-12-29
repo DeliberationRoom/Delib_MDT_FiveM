@@ -6,7 +6,6 @@ DelibMdt.LprClient = LprClient
 local Lpr = DelibMdt.Lpr
 local Lookup = DelibMdt.Lookup
 local World = DelibMdt.World
-local StoreLogic = DelibMdt.StoreLogic
 
 local state = {
     frontOn = true,
