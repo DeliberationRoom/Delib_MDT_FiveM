@@ -5,23 +5,8 @@ DelibMdt.Integrations = Integrations
 
 local registered = false
 
-local function started(names)
-    for i = 1, #names do
-        if GetResourceState(names[i]) == 'started' then
-            return names[i]
-        end
-    end
-    return nil
-end
-
 function Integrations.InteractionsResource()
-    return started({
-        Config.InteractionsResourceName,
-        'DELIB_Interactions',
-        'Delib_Interact_FiveM',
-        'delib_interactions',
-        'delib_interact_fivem',
-    })
+    return DelibMdt.Resources.Interactions()
 end
 
 function Integrations.TryRegister()

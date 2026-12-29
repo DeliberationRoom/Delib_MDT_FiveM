@@ -11,11 +11,14 @@ ui_page 'html/index.html'
 
 shared_scripts {
     'config.lua',
+    'shared/resources.lua',
     'shared/json.lua',
     'shared/constants.lua',
     'shared/charges.lua',
     'shared/keys.lua',
     'shared/lookup.lua',
+    'shared/vehicle_colors.lua',
+    'shared/world_cache.lua',
     'shared/lpr.lua',
     'shared/documents.lua',
     'shared/idcard.lua',

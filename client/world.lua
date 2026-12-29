@@ -6,25 +6,14 @@ DelibMdt.World = World
 local Registry = DelibMdt.Registry
 local Lookup = DelibMdt.Lookup
 
-local pedCache = {}
-local vehCache = {}
+local VehicleColors = DelibMdt.VehicleColors
+local WorldCache = DelibMdt.WorldCache
 
-local function started(names)
-    for i = 1, #names do
-        if GetResourceState(names[i]) == 'started' then
-            return names[i]
-        end
-    end
-    return nil
-end
+local pedCache = WorldCache.New(300)
+local vehCache = WorldCache.New(300)
 
 function World.CoreResource()
-    return started({
-        Config.CoreResourceName,
-        'DELIB_Core',
-        'Delib_Core',
-        'delib_core',
-    })
+    return DelibMdt.Resources.Core()
 end
 
 function World.IsEmergencyVehicle(vehicle)
@@ -52,6 +41,14 @@ function World.StreetAndPostal()
     return street, coords
 end
 
+function World.VehicleColor(vehicle)
+    if GetIsVehiclePrimaryColourCustom(vehicle) then
+        return VehicleColors.FromRgb(GetVehicleCustomPrimaryColour(vehicle))
+    end
+    local primary = GetVehicleColours(vehicle)
+    return VehicleColors.FromIndex(primary)
+end
+
 function World.DescribeVehicle(vehicle)
     if not vehicle or vehicle == 0 or not DoesEntityExist(vehicle) then
         return nil
@@ -60,16 +57,18 @@ function World.DescribeVehicle(vehicle)
     if plate == '' then
         return nil
     end
-    if vehCache[plate] then
-        local cached = vehCache[plate]
+    local cached = vehCache:Get(plate)
+    if cached then
         cached.model = GetDisplayNameFromVehicleModel(GetEntityModel(vehicle))
+        cached.color = World.VehicleColor(vehicle)
         return cached
     end
     local generated = Registry.GenerateVehicle(plate)
     generated.plate = plate
     generated.model = GetDisplayNameFromVehicleModel(GetEntityModel(vehicle))
+    generated.color = World.VehicleColor(vehicle)
     generated.source = 'world'
-    vehCache[plate] = generated
+    vehCache:Set(plate, generated)
     return generated
 end
 
@@ -77,18 +76,24 @@ function World.DescribePed(ped)
     if not ped or ped == 0 or not DoesEntityExist(ped) or not IsPedHuman(ped) then
         return nil
     end
-    if pedCache[ped] then
-        return pedCache[ped]
+    local model = GetEntityModel(ped)
+    local cached = pedCache:Get(ped)
+    -- GTA reuses handles, so a cached person only counts if it is still the same ped model.
+    if cached and cached.model == model then
+        return cached
     end
-    local seed = tostring(GetEntityModel(ped)) .. ':' .. tostring(ped)
-    local person = Registry.GeneratePerson(seed)
+    local person = Registry.GeneratePerson(tostring(model) .. ':' .. tostring(ped))
     person.source = 'world'
     person.handle = ped
-    pedCache[ped] = person
+    person.model = model
+    pedCache:Set(ped, person)
     return person
 end
 
 function World.ScanNearby()
+    pedCache:Prune(function(handle)
+        return DoesEntityExist(handle)
+    end)
     local people, vehicles = {}, {}
     local player = PlayerPedId()
     local origin = GetEntityCoords(player)

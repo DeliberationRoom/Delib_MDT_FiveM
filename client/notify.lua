@@ -3,23 +3,8 @@ DelibMdt = DelibMdt or {}
 local Notify = {}
 DelibMdt.Notify = Notify
 
-local function started(names)
-    for i = 1, #names do
-        if GetResourceState(names[i]) == 'started' then
-            return names[i]
-        end
-    end
-    return nil
-end
-
 function Notify.Resource()
-    return started({
-        Config.NotificationsResourceName,
-        'DELIB_Notifications',
-        'Delib_Notifications_FiveM',
-        'delib_notifications',
-        'delib_notifications_fivem',
-    })
+    return DelibMdt.Resources.Notifications()
 end
 
 function Notify.Send(title, message, kind, duration)
