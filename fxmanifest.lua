@@ -37,6 +37,7 @@ shared_scripts {
     'shared/postals.lua',
     'shared/handover.lua',
     'shared/store.lua',
+    'shared/payload.lua',
 }
 
 client_scripts {

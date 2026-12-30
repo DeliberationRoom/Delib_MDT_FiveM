@@ -32,7 +32,9 @@ local function escapeString(s)
     end) .. '"'
 end
 
-function Json.encode(value)
+Json.MaxDepth = 32
+
+local function encodeValue(value, seen, depth)
     local kind = type(value)
     if value == nil then
         return 'null'
@@ -55,28 +57,45 @@ function Json.encode(value)
     if kind ~= 'table' then
         return 'null'
     end
+    depth = depth or 0
+    if depth >= (Json.MaxDepth or 32) then
+        return 'null'
+    end
+    seen = seen or {}
+    if seen[value] then
+        return 'null'
+    end
+    seen[value] = true
+    local encoded
     if isArray(value) then
         local parts = {}
         for i = 1, #value do
-            parts[i] = Json.encode(value[i])
+            parts[i] = encodeValue(value[i], seen, depth + 1)
         end
-        return '[' .. table.concat(parts, ',') .. ']'
-    end
-    local keys = {}
-    for k in pairs(value) do
-        keys[#keys + 1] = tostring(k)
-    end
-    table.sort(keys)
-    local parts = {}
-    for i = 1, #keys do
-        local k = keys[i]
-        local v = value[k]
-        if v == nil then
-            v = value[tonumber(k)]
+        encoded = '[' .. table.concat(parts, ',') .. ']'
+    else
+        local keys = {}
+        for k in pairs(value) do
+            keys[#keys + 1] = tostring(k)
         end
-        parts[#parts + 1] = escapeString(k) .. ':' .. Json.encode(v)
+        table.sort(keys)
+        local parts = {}
+        for i = 1, #keys do
+            local k = keys[i]
+            local v = value[k]
+            if v == nil then
+                v = value[tonumber(k)]
+            end
+            parts[#parts + 1] = escapeString(k) .. ':' .. encodeValue(v, seen, depth + 1)
+        end
+        encoded = '{' .. table.concat(parts, ',') .. '}'
     end
-    return '{' .. table.concat(parts, ',') .. '}'
+    seen[value] = nil
+    return encoded
+end
+
+function Json.encode(value)
+    return encodeValue(value, {}, 0)
 end
 
 local function skipWs(s, i)
@@ -228,6 +247,11 @@ function Json.encodeNative(value)
         end
     end
     return Json.encode(value)
+end
+
+function Json.byteSize(value)
+    local encoded = Json.encode(value)
+    return type(encoded) == 'string' and #encoded or 0
 end
 
 function Json.decodeNative(text)

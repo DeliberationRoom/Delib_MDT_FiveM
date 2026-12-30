@@ -72,20 +72,32 @@ function World.DescribeVehicle(vehicle)
     return generated
 end
 
+function World.PedIsMale(ped)
+    if type(IsPedMale) == 'function' then
+        return IsPedMale(ped) and true or false
+    end
+    return true
+end
+
 function World.DescribePed(ped)
     if not ped or ped == 0 or not DoesEntityExist(ped) or not IsPedHuman(ped) then
         return nil
     end
     local model = GetEntityModel(ped)
+    local isMale = World.PedIsMale(ped)
     local cached = pedCache:Get(ped)
     -- GTA reuses handles, so a cached person only counts if it is still the same ped model.
-    if cached and cached.model == model then
+    if cached and cached.model == model and cached.isMale == isMale then
+        cached.handle = ped
         return cached
     end
-    local person = Registry.GeneratePerson(tostring(model) .. ':' .. tostring(ped))
+    local person = Registry.GeneratePerson(tostring(model) .. ':' .. tostring(ped), isMale)
     person.source = 'world'
     person.handle = ped
     person.model = model
+    person.isMale = isMale
+    person.sex = isMale and 'M' or 'F'
+    person.gender = isMale and 'Male' or 'Female'
     pedCache:Set(ped, person)
     return person
 end
@@ -167,6 +179,8 @@ function World.ScanNearby()
                         name = npc.metadata.name,
                         dob = npc.metadata.dob,
                         gender = npc.metadata.gender,
+                        isMale = npc.metadata.isMale,
+                        sex = npc.metadata.sex,
                         license = npc.metadata.license,
                         wanted = npc.metadata.wanted,
                         source = 'core',
@@ -235,6 +249,74 @@ function World.DriverOf(vehicle)
         return 0
     end
     return GetPedInVehicleSeat(vehicle, -1)
+end
+
+function World.SeatLabel(ped)
+    if not ped or ped == 0 or not DoesEntityExist(ped) then
+        return 'ON FOOT'
+    end
+    if not IsPedInAnyVehicle(ped, false) then
+        return 'ON FOOT'
+    end
+    local vehicle = GetVehiclePedIsIn(ped, false)
+    if GetPedInVehicleSeat(vehicle, -1) == ped then
+        return 'DRIVER'
+    end
+    if GetPedInVehicleSeat(vehicle, 0) == ped then
+        return 'FRONT PASSENGER'
+    end
+    if GetPedInVehicleSeat(vehicle, 1) == ped then
+        return 'REAR LEFT'
+    end
+    if GetPedInVehicleSeat(vehicle, 2) == ped then
+        return 'REAR RIGHT'
+    end
+    return 'REAR SEAT'
+end
+
+local headshotHandle = nil
+
+function World.ReleaseHeadshot()
+    if headshotHandle then
+        UnregisterPedheadshot(headshotHandle)
+        headshotHandle = nil
+    end
+end
+
+function World.CaptureHeadshot(ped)
+    World.ReleaseHeadshot()
+    if not ped or ped == 0 or not DoesEntityExist(ped) then
+        return nil
+    end
+    if type(RegisterPedheadshot) ~= 'function' then
+        return nil
+    end
+    local handle = RegisterPedheadshot(ped)
+    if not handle or handle == 0 then
+        return nil
+    end
+    headshotHandle = handle
+    local timeout = (GetGameTimer and GetGameTimer() or 0) + 1500
+    while true do
+        local ready = type(IsPedheadshotReady) ~= 'function' or IsPedheadshotReady(handle)
+        local valid = type(IsPedheadshotValid) ~= 'function' or IsPedheadshotValid(handle)
+        if ready and valid then
+            break
+        end
+        if GetGameTimer and GetGameTimer() > timeout then
+            World.ReleaseHeadshot()
+            return nil
+        end
+        Wait(0)
+    end
+    if type(GetPedheadshotTxdString) ~= 'function' then
+        return nil
+    end
+    local txd = GetPedheadshotTxdString(handle)
+    if not txd or txd == '' then
+        return nil
+    end
+    return txd
 end
 
 function World.SyncCoreCall()

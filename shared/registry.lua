@@ -7,7 +7,8 @@ local Documents = DelibMdt.Documents
 local IdCard = DelibMdt.IdCard
 local Lookup = DelibMdt.Lookup
 
-local FIRST = { 'James', 'Maria', 'Andre', 'Sofia', 'Malik', 'Elena', 'Chris', 'Priya', 'Noah', 'Aisha', 'Diego', 'Hannah', 'Omar', 'Lila', 'Victor', 'Nina' }
+local MALE_FIRST = { 'James', 'Andre', 'Malik', 'Chris', 'Noah', 'Diego', 'Omar', 'Victor', 'Marcus', 'Devon', 'Luis', 'Ethan', 'Ryan', 'Jack', 'Cole', 'Nathan' }
+local FEMALE_FIRST = { 'Maria', 'Sofia', 'Elena', 'Priya', 'Aisha', 'Hannah', 'Lila', 'Nina', 'Ruby', 'Chloe', 'Ava', 'Maya', 'Grace', 'Leah', 'Nora', 'Paige' }
 local LAST = { 'Cole', 'Nguyen', 'Brooks', 'Patel', 'Reed', 'Santos', 'Walsh', 'Kim', 'Diaz', 'Bennett', 'Hughes', 'Flores', 'Grant', 'Price', 'Shaw', 'Ortiz' }
 local STREETS = { 'Grove St', 'Innocence Blvd', 'Alta St', 'Power St', 'Vespucci Blvd', 'Del Perro Fwy', 'Mirror Park Blvd', 'Palomino Ave' }
 local MODELS = { 'sultan', 'buffalo', 'oracle', 'asea', 'premier', 'fugitive', 'baller', 'landstalker', 'fq2', 'prairie' }
@@ -22,14 +23,37 @@ function Registry.PersonKey(name)
     return tostring(name or ''):upper():gsub('^%s+', ''):gsub('%s+$', '')
 end
 
-function Registry.GeneratePerson(seed)
+function Registry.IsMaleFlag(value)
+    if value == true or value == 1 or value == '1' then
+        return true
+    end
+    if value == false or value == 0 or value == '0' then
+        return false
+    end
+    if type(value) == 'string' then
+        local s = value:upper()
+        if s:sub(1, 1) == 'F' then
+            return false
+        end
+        if s:sub(1, 1) == 'M' then
+            return true
+        end
+    end
+    return nil
+end
+
+function Registry.GeneratePerson(seed, isMale)
     local h = Documents.Hash(seed)
-    local first = pick(FIRST, seed, 'fn')
+    local male = Registry.IsMaleFlag(isMale)
+    if male == nil then
+        male = (h % 2 == 0)
+    end
+    local first = pick(male and MALE_FIRST or FEMALE_FIRST, seed, 'fn')
     local last = pick(LAST, seed, 'ln')
     local year = 1965 + (h % 40)
     local month = 1 + (h % 12)
     local day = 1 + (math.floor(h / 12) % 28)
-    local gender = (h % 2 == 0) and 'Male' or 'Female'
+    local gender = male and 'Male' or 'Female'
     local licenseRoll = h % 20
     local license = 'Valid'
     if licenseRoll == 0 then
@@ -47,14 +71,17 @@ function Registry.GeneratePerson(seed)
         name = name,
         dob = dob,
         gender = gender,
+        sex = male and 'M' or 'F',
+        isMale = male,
         license = license,
         licenseNumber = IdCard.LicenseNumber(name, dob),
         idNumber = IdCard.LicenseNumber(name, dob),
+        licenseExpiry = Documents.Expiry(nil, license == 'Expired', name .. dob),
         wanted = (h % 17) == 0,
         parole = (h % 23) == 0,
         probation = (h % 19) == 0,
         warrants = (h % 17) == 0 and { 'Failure to appear' } or {},
-        address = string.format('%d %s, Los Santos', 100 + (h % 800), pick(STREETS, seed, 'st')),
+        address = string.format('%d %s, San Andreas', 100 + (h % 800), pick(STREETS, seed, 'st')),
         source = 'generated',
         seed = tostring(seed),
     }
@@ -185,14 +212,15 @@ end
 
 function Registry.SeedDemo(store)
     local people = {
-        { name = 'Marcus Hale', dob = '1988-04-12', gender = 'Male', license = 'Valid', wanted = false, parole = false, probation = true, address = '12 Grove St, Los Santos' },
-        { name = 'Elena Ruiz', dob = '1994-11-03', gender = 'Female', license = 'Suspended', wanted = true, parole = false, probation = false, warrants = { 'Armed robbery' }, address = '88 Innocence Blvd, Los Santos' },
-        { name = 'Devon Clarke', dob = '1979-07-21', gender = 'Male', license = 'Expired', wanted = false, parole = true, probation = false, address = '401 Alta St, Los Santos' },
-        { name = 'Priya Shah', dob = '2001-01-19', gender = 'Female', license = 'None', wanted = false, parole = false, probation = false, address = '15 Power St, Los Santos' },
+        { name = 'Marcus Hale', dob = '1988-04-12', gender = 'Male', sex = 'M', isMale = true, license = 'Valid', wanted = false, parole = false, probation = true, address = '12 Grove St, San Andreas' },
+        { name = 'Elena Ruiz', dob = '1994-11-03', gender = 'Female', sex = 'F', isMale = false, license = 'Suspended', wanted = true, parole = false, probation = false, warrants = { 'Armed robbery' }, address = '88 Innocence Blvd, San Andreas' },
+        { name = 'Devon Clarke', dob = '1979-07-21', gender = 'Male', sex = 'M', isMale = true, license = 'Expired', wanted = false, parole = true, probation = false, address = '401 Alta St, San Andreas' },
+        { name = 'Priya Shah', dob = '2001-01-19', gender = 'Female', sex = 'F', isMale = false, license = 'None', wanted = false, parole = false, probation = false, address = '15 Power St, San Andreas' },
     }
     for i = 1, #people do
         people[i].licenseNumber = IdCard.LicenseNumber(people[i].name, people[i].dob)
         people[i].idNumber = people[i].licenseNumber
+        people[i].licenseExpiry = Documents.Expiry({ year = 2026, month = 12, day = 28 }, people[i].license == 'Expired', people[i].name .. people[i].dob)
         people[i].source = 'seed'
         Registry.RememberPerson(store, people[i])
     end

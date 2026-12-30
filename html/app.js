@@ -185,12 +185,24 @@
     hud.expanded = preview && preview !== 'monitor' && preview !== 'popup' && preview !== 'compact' && preview !== 'radar' && preview !== 'id' && preview !== 'docs';
     hud.workspaceOpen = hud.expanded || hud.monitorVisible;
     hud.inVehicle = true;
+    hud.cardSeat = 'DRIVER';
+    hud.cardInteractive = false;
+    if (preview === 'radar' || preview === 'compact') {
+      hud.radar.visible = true;
+      hud.radar.on = true;
+    }
     if (preview === 'id') {
-      hud.card = { title: 'DRIVER LICENSE', first: 'MARCUS', last: 'HALE', name: 'MARCUS HALE', dob: '1988-04-12', gender: 'MALE', licenseNumber: 'H1234567', status: 'VALID', address: '12 GROVE ST' };
+      hud.card = {
+        title: 'DRIVER LICENSE', department: 'DEPARTMENT OF MOTOR VEHICLES', driverLicense: true,
+        first: 'MARCUS', last: 'HALE', name: 'MARCUS HALE', signature: 'Marcus Hale',
+        dob: '04/12/1988', sex: 'M', gender: 'MALE', licenseNumber: 'H1234567', number: 'H1234567',
+        class: 'C', status: 'VALID', statusGood: true, address: '12 Grove St, San Andreas',
+        expiry: '08/14/2028', exp: '08/14/2028', issued: '08/14/2023', iss: '08/14/2023',
+      };
     }
     if (preview === 'docs') {
       hud.documents = [
-        { kind: 'license', label: 'DRIVER LICENSE', produced: true, status: 'Suspended', stamp: 'SUSPENDED', name: 'Elena Ruiz', dob: '1994-11-03', licenseNumber: 'E1234567' },
+        { kind: 'license', label: 'DRIVER LICENSE', produced: true, status: 'Suspended', stamp: 'SUSPENDED', driverLicense: true, title: 'DRIVER LICENSE', department: 'DEPARTMENT OF MOTOR VEHICLES', first: 'ELENA', last: 'RUIZ', name: 'ELENA RUIZ', signature: 'Elena Ruiz', dob: '11/03/1994', sex: 'F', licenseNumber: 'E1234567', number: 'E1234567', class: 'C', address: '88 Innocence Blvd, San Andreas', expiry: '10/01/2027', exp: '10/01/2027', issued: '10/01/2022', iss: '10/01/2022', statusLine: 'STATUS: SUSPENDED' },
         { kind: 'registration', label: 'VEHICLE REGISTRATION', produced: true, status: 'Expired', stamp: 'EXPIRED', plate: '91XYZ777', model: 'buffalo', color: 'RED', owner: 'Elena Ruiz', expiry: '2026-10-01' },
         { kind: 'insurance', label: 'PROOF OF INSURANCE', produced: false, note: 'NOT PRODUCED: no insurance on file' },
       ];
@@ -254,7 +266,6 @@
       stage.classList.remove('expanded');
       stage.classList.add('compact');
     }
-    // offsetHeight is unscaled layout size: compact stage is 1920×1080 before transform.
     const height = Math.round(dock.offsetHeight || 0);
     if (stageWasExpanded) {
       stage.classList.add('expanded');
@@ -279,6 +290,8 @@
     show(stage, visible);
     stage.classList.toggle('expanded', !!hud.expanded);
     stage.classList.toggle('compact', !hud.expanded);
+    show($('compact-monitor'), !hud.expanded && visible);
+    show($('workspace'), !!hud.expanded);
     document.documentElement.style.setProperty('--mdt-scale', String(mdtScale));
     document.documentElement.style.setProperty('--brightness', String(brightness));
     const radar = hud.radar || {};
@@ -300,7 +313,40 @@
     $('top-duty').textContent = dutyLabel(state.duty);
     $('btn-lpr-toggle').textContent = (hud.lpr.frontOn || hud.lpr.rearOn) ? 'LPR ON F16' : 'LPR OFF F16';
     $('interact-hint').textContent = hud.expanded ? 'F11 CLOSE FULL · ALT+F11 COMPACT' : 'HOLD F11 TO INTERACT · ALT+F11 FULL';
+    renderCompact();
     reportDockMetrics();
+  }
+
+  function lprWarningText() {
+    const alerts = [].concat(hud.lpr.frontAlerts || [], hud.lpr.rearAlerts || []);
+    const flags = alerts.filter((item, index) => alerts.indexOf(item) === index);
+    return flags.length ? flags.join(' · ') : '';
+  }
+
+  function renderCompact() {
+    if (!$('compact-monitor')) return;
+    const officer = state.officer || {};
+    $('compact-dept').textContent = officer.department || 'LSPD';
+    $('compact-unit').textContent = 'UNIT ' + (officer.unit || officer.badge || '923');
+    $('compact-duty').textContent = dutyLabel(state.duty);
+    const call = state.activeCall;
+    if (call) {
+      $('compact-call-title').textContent = call.title || call.type || 'Active call';
+      const postal = call.postal || hud.location.postal || '';
+      const street = call.street || hud.location.street || '';
+      $('compact-call-loc').textContent = call.location || ((postal ? ('Postal ' + postal) : '') + (street ? (', ' + street) : '')) || 'Location pending';
+      const priority = call.caution || (call.priority ? ('PRIORITY ' + call.priority) : '');
+      $('compact-call-summary').textContent = [priority, call.advisory || ''].filter(Boolean).join(' · ');
+    } else {
+      $('compact-call-title').textContent = 'No active call';
+      $('compact-call-loc').textContent = 'Stand by for dispatch.';
+      $('compact-call-summary').textContent = '';
+    }
+    $('compact-lpr-front').textContent = plateText(hud.lpr.front) || '--------';
+    $('compact-lpr-rear').textContent = plateText(hud.lpr.rear) || '--------';
+    const warn = lprWarningText();
+    show($('compact-lpr-warn'), !!warn);
+    $('compact-lpr-warn').textContent = warn || 'CLEAR';
   }
 
   function renderOverview() {
@@ -809,6 +855,136 @@
     drawMap();
   }
 
+  function starSvg() {
+    return '<svg class="sa-star" viewBox="0 0 34 34" aria-hidden="true"><polygon fill="#ECCC78" points="17,1.5 20.7,12.1 32,12.1 22.9,18.6 26.5,29.2 17,22.8 7.5,29.2 11.1,18.6 2,12.1 13.3,12.1"/></svg>';
+  }
+
+  function wavesSvg() {
+    let paths = '';
+    for (let i = 0; i < 14; i += 1) {
+      const y0 = 70 + i * 17;
+      let d = '';
+      for (let j = 0; j <= 50; j += 1) {
+        const x = j * 10;
+        const y = y0 + Math.sin(x / 38 + i * 0.7) * 6 + Math.sin(x / 13) * 1.5;
+        d += (j === 0 ? 'M' : 'L') + x + ' ' + y.toFixed(2) + ' ';
+      }
+      paths += '<path d="' + d + '" fill="none" stroke="rgba(40,90,150,0.13)" stroke-width="1"/>';
+    }
+    return '<svg class="sa-waves" viewBox="0 0 500 315" preserveAspectRatio="none">' + paths + '</svg>';
+  }
+
+  function sealSvg() {
+    const cx = 318;
+    const cy = 196;
+    let ticks = '';
+    for (let i = 0; i < 36; i += 1) {
+      const a = i * Math.PI / 18;
+      ticks += '<line x1="' + (cx + Math.cos(a) * 85) + '" y1="' + (cy + Math.sin(a) * 85) + '" x2="' + (cx + Math.cos(a) * 91) + '" y2="' + (cy + Math.sin(a) * 91) + '" stroke="rgba(22,52,96,0.13)" stroke-width="1"/>';
+    }
+    let rays = '';
+    for (let i = 0; i < 9; i += 1) {
+      const a = Math.PI + (i + 0.5) * Math.PI / 9;
+      rays += '<line x1="' + (cx + Math.cos(a) * 34) + '" y1="' + (cy - 14 + Math.sin(a) * 34) + '" x2="' + (cx + Math.cos(a) * 46) + '" y2="' + (cy - 14 + Math.sin(a) * 46) + '" stroke="rgba(22,52,96,0.16)" stroke-width="2"/>';
+    }
+    const ring = 'STATE OF SAN ANDREAS';
+    let letters = '';
+    for (let i = 0; i < ring.length; i += 1) {
+      const a = Math.PI * 0.86 + i * (Math.PI * 1.28 / (ring.length - 1));
+      const rx = cx + Math.cos(a) * 73;
+      const ry = cy + Math.sin(a) * 73;
+      const rot = (a * 180 / Math.PI) + 90;
+      letters += '<text x="' + rx + '" y="' + ry + '" fill="rgba(22,52,96,0.14)" font-family="Georgia, serif" font-size="10" font-weight="700" text-anchor="middle" dominant-baseline="middle" transform="rotate(' + rot + ' ' + rx + ' ' + ry + ')">' + ring[i] + '</text>';
+    }
+    return '<svg class="sa-seal" viewBox="0 0 500 315">' +
+      '<circle cx="' + cx + '" cy="' + cy + '" r="92" fill="none" stroke="rgba(22,52,96,0.16)" stroke-width="2"/>' +
+      '<circle cx="' + cx + '" cy="' + cy + '" r="84" fill="none" stroke="rgba(22,52,96,0.13)" stroke-width="1"/>' +
+      '<circle cx="' + cx + '" cy="' + cy + '" r="62" fill="none" stroke="rgba(22,52,96,0.13)" stroke-width="1"/>' +
+      ticks +
+      '<path d="M' + (cx - 30) + ' ' + cy + ' A30 30 0 0 1 ' + (cx + 30) + ' ' + cy + ' Z" fill="rgba(22,52,96,0.10)"/>' +
+      rays +
+      '<polyline points="' + (cx - 60) + ',' + (cy + 30) + ' ' + (cx - 30) + ',' + (cy - 6) + ' ' + (cx - 14) + ',' + (cy + 10) + ' ' + (cx + 12) + ',' + (cy - 18) + ' ' + (cx + 60) + ',' + (cy + 30) + '" fill="none" stroke="rgba(22,52,96,0.16)" stroke-width="2"/>' +
+      '<line x1="' + (cx - 62) + '" y1="' + (cy + 36) + '" x2="' + (cx + 62) + '" y2="' + (cy + 36) + '" stroke="rgba(22,52,96,0.16)" stroke-width="2"/>' +
+      letters + '</svg>';
+  }
+
+  function photoHtml(txd, ghost) {
+    if (txd) {
+      const src = 'https://nui-img/' + txd + '/' + txd;
+      return '<img alt="" src="' + src + '" />';
+    }
+    if (ghost) return '';
+    return '<svg viewBox="0 0 124 156" width="124" height="156" aria-hidden="true"><rect width="124" height="156" fill="url(#none)"/><circle cx="62" cy="54" r="26" fill="#8090A2"/><path d="M14 156 C14 104 110 104 110 156 Z" fill="#8090A2"/></svg>';
+  }
+
+  function saChrome(title, dept) {
+    return wavesSvg() + sealSvg() +
+      '<div class="sa-header"></div><div class="sa-gold-stripe"></div><div class="sa-red-stripe"></div>' +
+      '<div class="sa-bottom-red"></div><div class="sa-bottom-gold"></div>' +
+      starSvg() +
+      '<div class="sa-state">STATE OF SAN ANDREAS</div>' +
+      '<div class="sa-title">' + esc(title) + '</div>' +
+      '<div class="sa-dept">' + esc(dept) + '</div>';
+  }
+
+  function renderLicenseFace(card) {
+    const driver = card.driverLicense !== false && card.kind !== 'id' && String(card.title || '').indexOf('IDENTIFICATION') < 0;
+    const title = card.title || (driver ? 'DRIVER LICENSE' : 'IDENTIFICATION CARD');
+    const dept = card.department || (driver ? 'DEPARTMENT OF MOTOR VEHICLES' : 'IDENTIFICATION BUREAU');
+    const txd = card.photoTxd || hud.photoTxd;
+    const exp = driver ? (card.exp || card.expiry || '-') : '-';
+    const expired = !!card.expired || String(card.status || '').toUpperCase() === 'EXPIRED';
+    const statusLine = card.statusLine || '';
+    return saChrome(title, dept) +
+      '<div class="sa-photo">' + photoHtml(txd, false) + '</div>' +
+      (txd ? '<div class="sa-ghost">' + photoHtml(txd, true) + '</div>' : '') +
+      '<div class="sa-sign">' + esc(card.signature || '') + '</div>' +
+      '<div class="sa-sign-line"></div><div class="sa-sign-cap">SIGNATURE</div>' +
+      '<div class="sa-label" style="left:158px;top:76px">' + (driver ? 'DL' : 'ID') + '</div>' +
+      '<div class="sa-num">' + esc(card.number || card.licenseNumber || '') + '</div>' +
+      (driver ? '<div class="sa-label" style="left:318px;top:76px">CLASS</div><div class="sa-value" style="left:350px;top:71px">C</div>' : '') +
+      '<div class="sa-label" style="left:378px;top:76px">EXP</div>' +
+      '<div class="sa-value ' + (expired ? 'sa-red' : 'sa-navy') + '" style="left:404px;top:73px;font-size:13px">' + esc(exp) + '</div>' +
+      '<div class="sa-label" style="left:158px;top:101px">LN</div><div class="sa-value" style="left:178px;top:96px">' + esc(card.last || '') + '</div>' +
+      '<div class="sa-label" style="left:158px;top:122px">FN</div><div class="sa-value" style="left:178px;top:117px">' + esc(card.first || '') + '</div>' +
+      '<div class="sa-label" style="left:158px;top:145px">ADDRESS</div><div class="sa-value" style="left:158px;top:157px;font-size:13px">' + esc(card.address || '') + '</div>' +
+      '<div class="sa-label" style="left:158px;top:182px">DOB</div><div class="sa-value sa-red" style="left:184px;top:177px">' + esc(card.dob || '') + '</div>' +
+      '<div class="sa-label" style="left:312px;top:182px">SEX</div><div class="sa-value" style="left:336px;top:177px">' + esc(card.sex || '') + '</div>' +
+      '<div class="sa-label" style="left:158px;top:206px">ISS</div><div class="sa-value" style="left:180px;top:203px;font-size:13px">' + esc(driver ? (card.iss || card.issued || '-') : '-') + '</div>' +
+      (statusLine ? '<div class="sa-status">' + esc(statusLine) + '</div>' : '');
+  }
+
+  function renderDocFace(item) {
+    if (item.kind === 'registration' || item.kind === 'insurance') {
+      const ins = item.kind === 'insurance';
+      const title = item.label || (ins ? 'PROOF OF INSURANCE' : 'VEHICLE REGISTRATION');
+      const dept = ins ? 'INSURANCE VERIFICATION' : 'DEPARTMENT OF MOTOR VEHICLES';
+      const big = ins ? (item.policy || '-') : (item.plate || '-');
+      const fields = ins
+        ? [['INSURER', item.insurer], ['PLATE', item.plate], ['INSURED', item.owner], ['EXP', item.expiry], ['STATUS', item.status]]
+        : [['OWNER', item.owner], ['MODEL', item.model], ['COLOR', item.color], ['EXP', item.expiry], ['STATUS', item.status]];
+      let html = saChrome(title, dept) +
+        '<div class="sa-label" style="left:26px;top:80px">' + (ins ? 'POLICY' : 'PLATE') + '</div>' +
+        '<div class="sa-num" style="left:26px;top:94px;font-size:30px">' + esc(big) + '</div>';
+      fields.forEach((pair, i) => {
+        const x = 26 + (i % 2) * 235;
+        const y = 140 + Math.floor(i / 2) * 41;
+        html += '<div class="sa-label" style="left:' + x + 'px;top:' + y + 'px">' + pair[0] + '</div>' +
+          '<div class="sa-value" style="left:' + x + 'px;top:' + (y + 12) + 'px;font-size:14px">' + esc(pair[1] || '-') + '</div>';
+      });
+      return html;
+    }
+    return renderLicenseFace(item);
+  }
+
+  function trayNotes(docs) {
+    const notes = [];
+    (docs || []).forEach((item) => {
+      if (item && item.produced === false && item.note) notes.push(item.note);
+    });
+    return notes;
+  }
+
   function renderCard() {
     const cardEl = $('id-card');
     const docs = hud.documents;
@@ -818,50 +994,28 @@
       return;
     }
     show(cardEl, true);
-    cardEl.classList.toggle('drag', !!hud.workspaceOpen);
+    const interactive = !!hud.cardInteractive || (!inGame && !!hud.expanded);
+    cardEl.classList.toggle('interactive', interactive);
+    cardEl.classList.toggle('drag', interactive);
+    show($('card-close'), interactive);
     const body = $('card-body');
-    if (docs) {
-      show($('card-cycle'), docs.length > 1);
-      const item = docs[(hud.docIndex || 1) - 1] || docs[0];
-      $('doc-count').textContent = hud.docIndex + '/' + docs.length;
-      if (!item.produced) {
-        body.innerHTML = '<div class="id-title">' + esc(item.label) + '</div><div class="not-produced">' + esc(item.note || 'NOT PRODUCED') + '</div>';
-      } else if (item.kind === 'registration') {
-        body.innerHTML = '<div class="id-title">' + esc(item.label) + '</div>' +
-          (item.stamp ? '<div class="stamp">' + esc(item.stamp) + '</div>' : '') +
-          '<div><b>PLATE ' + esc(item.plate || '') + '</b></div>' +
-          '<div>' + esc(item.model || '') + ' · ' + esc(item.color || '') + '</div>' +
-          '<div>OWNER ' + esc(item.owner || '') + '</div>' +
-          '<div>EXP ' + esc(item.expiry || '—') + '</div>' +
-          '<div>STATUS ' + esc(item.status || '') + '</div>';
-      } else if (item.kind === 'insurance') {
-        body.innerHTML = '<div class="id-title">' + esc(item.label) + '</div>' +
-          (item.stamp ? '<div class="stamp">' + esc(item.stamp) + '</div>' : '') +
-          '<div><b>' + esc(item.insurer || '') + '</b></div>' +
-          '<div>POLICY ' + esc(item.policy || '') + '</div>' +
-          '<div>PLATE ' + esc(item.plate || '') + '</div>' +
-          '<div>INSURED ' + esc(item.owner || '') + '</div>' +
-          '<div>EXP ' + esc(item.expiry || '—') + '</div>' +
-          '<div>STATUS ' + esc(item.status || '') + '</div>';
-      } else {
-        body.innerHTML = '<div class="id-title">' + esc(item.label) + '</div>' +
-          (item.stamp ? '<div class="stamp">' + esc(item.stamp) + '</div>' : '') +
-          '<div class="id-grid"><div class="photo">PHOTO</div><div>' +
-          '<div><b>' + esc(item.name || '') + '</b></div>' +
-          '<div>DOB ' + esc(item.dob || '—') + '</div>' +
-          '<div>' + esc(item.licenseNumber || '') + '</div>' +
-          '<div>STATUS ' + esc(item.status || '') + '</div></div></div>';
-      }
+    const item = docs ? (docs[(hud.docIndex || 1) - 1] || docs[0]) : card;
+    if (docs && item && item.produced === false && (item.kind === 'registration' || item.kind === 'insurance')) {
+      body.innerHTML = saChrome(item.label || 'DOCUMENT', 'STATE OF SAN ANDREAS') +
+        '<div class="sa-status" style="top:120px">' + esc(item.note || 'NOT PRODUCED') + '</div>';
+    } else if (docs) {
+      body.innerHTML = renderDocFace(item || {});
     } else {
-      show($('card-cycle'), false);
-      body.innerHTML = '<div class="id-title">' + esc(card.title) + '</div>' +
-        (card.stamp ? '<div class="stamp">' + esc(card.stamp) + '</div>' : '') +
-        '<div class="id-grid"><div class="photo">PHOTO</div><div>' +
-        '<div>LN ' + esc(card.last || '') + '</div><div>FN ' + esc(card.first || '') + '</div>' +
-        '<div>' + esc(card.name || '') + '</div><div>DOB ' + esc(card.dob || '') + '</div>' +
-        '<div>SEX ' + esc(card.gender || '') + '</div><div>LIC ' + esc(card.licenseNumber || '') + '</div>' +
-        '<div>' + esc(card.address || '') + '</div><div>STATUS ' + esc(card.status || '') + '</div></div></div>';
+      body.innerHTML = renderLicenseFace(card);
     }
+    const count = docs ? docs.length : 1;
+    const index = docs ? (hud.docIndex || 1) : 1;
+    const title = (item && (item.label || item.title)) || 'DRIVER LICENSE';
+    $('doc-count').textContent = index + '/' + count + '  ' + title;
+    $('doc-seat').textContent = hud.cardSeat || 'ON FOOT';
+    const notes = docs ? trayNotes(docs) : [];
+    $('doc-notes').innerHTML = notes.map((note) => '<div>' + esc(note) + '</div>').join('');
+    show($('card-cycle'), true);
   }
 
   function render() {
@@ -1221,8 +1375,18 @@
   $('btn-postal').addEventListener('click', () => nui('gotoPostal', { code: $('postal-q').value }));
   $('btn-save-officer').addEventListener('click', () => nui('saveOfficer', { name: $('set-name').value, unit: $('set-unit').value, department: $('set-dept').value, badge: $('set-badge').value }));
   $('card-close').addEventListener('click', () => { hud.card = null; hud.documents = null; nui('dismissCard'); renderCard(); });
-  $('doc-prev').addEventListener('click', () => { hud.docIndex = hud.docIndex <= 1 ? hud.documents.length : hud.docIndex - 1; renderCard(); });
-  $('doc-next').addEventListener('click', () => { hud.docIndex = hud.docIndex >= hud.documents.length ? 1 : hud.docIndex + 1; renderCard(); });
+  $('doc-prev').addEventListener('click', () => {
+    if (!hud.documents) return;
+    hud.docIndex = hud.docIndex <= 1 ? hud.documents.length : hud.docIndex - 1;
+    if (inGame) nui('cycleDocs', { direction: -1 });
+    renderCard();
+  });
+  $('doc-next').addEventListener('click', () => {
+    if (!hud.documents) return;
+    hud.docIndex = hud.docIndex >= hud.documents.length ? 1 : hud.docIndex + 1;
+    if (inGame) nui('cycleDocs', { direction: 1 });
+    renderCard();
+  });
   window.addEventListener('keydown', (ev) => {
     if (ev.key === 'F11' || ev.code === 'F11') {
       ev.preventDefault();
@@ -1242,11 +1406,11 @@
       else closeWorkspace();
     }
     if ((hud.card || hud.documents) && ev.key === '\\') { hud.card = null; hud.documents = null; nui('dismissCard'); renderCard(); }
-    if (hud.documents && ev.key === 'ArrowLeft') $('doc-prev').click();
-    if (hud.documents && ev.key === 'ArrowRight') $('doc-next').click();
+    if (hud.documents && hud.cardInteractive && ev.key === 'ArrowLeft') $('doc-prev').click();
+    if (hud.documents && hud.cardInteractive && ev.key === 'ArrowRight') $('doc-next').click();
   });
   $('id-card').addEventListener('mousedown', (ev) => {
-    if (!hud.workspaceOpen) return;
+    if (!hud.cardInteractive && !( !inGame && hud.expanded )) return;
     drag = { x: ev.clientX - $('id-card').offsetLeft, y: ev.clientY - $('id-card').offsetTop };
   });
   window.addEventListener('mousemove', (ev) => {
@@ -1286,7 +1450,7 @@
       show($('receipt'), true);
       setTimeout(() => show($('receipt'), false), 3500);
     }
-    if (data.action === 'card') { hud.card = data.card || null; hud.documents = data.documents || null; hud.docIndex = data.docIndex || 1; hud.workspaceOpen = data.draggable || hud.workspaceOpen; renderCard(); }
+    if (data.action === 'card') { hud.card = data.card || null; hud.documents = data.documents || null; hud.docIndex = data.docIndex || 1; hud.cardInteractive = !!data.interactive || !!data.draggable; hud.cardSeat = data.seat || hud.cardSeat || 'ON FOOT'; hud.photoTxd = data.photoTxd || hud.photoTxd; renderCard(); }
     if (data.action === 'dismissCard') { hud.card = null; hud.documents = null; renderCard(); }
   });
 

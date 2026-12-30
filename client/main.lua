@@ -15,6 +15,7 @@ local documents = nil
 local docIndex = 1
 local lastState = {}
 local lastTab = 'dispatch'
+local dismissRawDown = false
 local location = { street = '', postal = '', describe = '', x = 0.0, y = 0.0 }
 local publishDockState
 
@@ -166,7 +167,7 @@ local function setWorkspace(open, tab, expand)
     workspaceOpen = open and true or false
     expanded = workspaceOpen and (expand ~= false)
     DelibMdt.SetWorkspaceOpen(expanded)
-    Nui.Focus(expanded or interactHeld or card ~= nil or documents ~= nil)
+    Nui.Focus(expanded or interactHeld)
     if workspaceOpen then
         World.ScanNearby()
         TriggerServerEvent('delib_mdt:server:ready')
@@ -284,30 +285,94 @@ RegisterNetEvent('delib_mdt:client:postal', function(found)
     end
 end)
 
-local function showCardPayload(payload, docs)
+local cardSeat = 'ON FOOT'
+local cardPed = 0
+
+local function cardInteractive()
+    return expanded == true
+end
+
+local function attachHeadshot(ped)
+    cardPed = ped or 0
+    CreateThread(function()
+        local txd = World.CaptureHeadshot(cardPed)
+        if not txd or (not card and not documents) then
+            return
+        end
+        if card then
+            card.photoTxd = txd
+        end
+        if documents then
+            for i = 1, #documents do
+                documents[i].photoTxd = txd
+            end
+        end
+        Nui.Send({
+            action = 'card',
+            card = card,
+            documents = documents,
+            docIndex = docIndex,
+            draggable = cardInteractive(),
+            interactive = cardInteractive(),
+            seat = cardSeat,
+            photoTxd = txd,
+        })
+    end)
+end
+
+local function showCardPayload(payload, docs, seat, ped)
     card = docs and nil or payload
     documents = docs
     docIndex = 1
+    cardSeat = seat or 'ON FOOT'
     DelibMdt.SetCardOpen(true)
-    Nui.Focus(workspaceOpen or true)
-    Nui.Send({ action = 'card', card = card, documents = documents, docIndex = docIndex, draggable = workspaceOpen })
+    -- Cards never take NUI focus. Expanded MDT keeps its own focus.
+    Nui.Focus(expanded or interactHeld)
+    Nui.Send({
+        action = 'card',
+        card = card,
+        documents = documents,
+        docIndex = docIndex,
+        draggable = cardInteractive(),
+        interactive = cardInteractive(),
+        seat = cardSeat,
+    })
+    attachHeadshot(ped)
     pushHud()
 end
 
-RegisterNetEvent('delib_mdt:client:idcard', function(payload)
-    showCardPayload(payload, nil)
+RegisterNetEvent('delib_mdt:client:idcard', function(payload, seat)
+    showCardPayload(payload, nil, seat or cardSeat, cardPed)
 end)
 
-RegisterNetEvent('delib_mdt:client:documents', function(cards)
-    showCardPayload(nil, cards)
+RegisterNetEvent('delib_mdt:client:documents', function(cards, seat)
+    showCardPayload(nil, cards, seat or cardSeat, cardPed)
+end)
+
+RegisterNetEvent('delib_mdt:client:cycleDocs', function(direction)
+    if not documents then
+        return
+    end
+    docIndex = DelibMdt.Documents.Cycle(docIndex, #documents, direction or 1)
+    Nui.Send({
+        action = 'card',
+        documents = documents,
+        docIndex = docIndex,
+        draggable = cardInteractive(),
+        interactive = cardInteractive(),
+        seat = cardSeat,
+        photoTxd = documents[docIndex] and documents[docIndex].photoTxd,
+    })
 end)
 
 RegisterNetEvent('delib_mdt:client:dismissCard', function()
     card = nil
     documents = nil
+    cardPed = 0
+    World.ReleaseHeadshot()
     DelibMdt.SetCardOpen(false)
     Nui.Send({ action = 'dismissCard' })
-    if not workspaceOpen then
+    if not expanded and not interactHeld then
         Nui.Focus(false)
     end
     pushHud()
@@ -320,8 +385,10 @@ RegisterNetEvent('delib_mdt:client:showId', function(ped, kind)
         Notify.Send('MDT', 'No person nearby.', 'warning')
         return
     end
+    cardPed = ped
+    cardSeat = World.SeatLabel(ped)
     TriggerServerEvent('delib_mdt:server:rememberWorld', { people = { person } })
-    TriggerServerEvent('delib_mdt:server:idcard', person, kind)
+    TriggerServerEvent('delib_mdt:server:idcard', person, kind, cardSeat)
 end)
 
 RegisterNetEvent('delib_mdt:client:showDocuments', function(driver, vehicle)
@@ -333,8 +400,10 @@ RegisterNetEvent('delib_mdt:client:showDocuments', function(driver, vehicle)
         Notify.Send('MDT', 'No driver nearby.', 'warning')
         return
     end
+    cardPed = driver
+    cardSeat = World.SeatLabel(driver)
     TriggerServerEvent('delib_mdt:server:rememberWorld', { people = { person }, vehicles = veh and { veh } or {} })
-    TriggerServerEvent('delib_mdt:server:documents', person, veh)
+    TriggerServerEvent('delib_mdt:server:documents', person, veh, cardSeat)
 end)
 
 RegisterNetEvent('delib_mdt:client:checkId', function(ctx)
@@ -488,12 +557,12 @@ CreateThread(function()
             })
         end
         if documents then
-            if IsControlJustPressed(0, 174) then
+            if IsControlJustPressed(0, 174) or IsDisabledControlJustPressed(0, 174) then
                 docIndex = DelibMdt.Documents.Cycle(docIndex, #documents, -1)
-                Nui.Send({ action = 'card', documents = documents, docIndex = docIndex, draggable = workspaceOpen })
-            elseif IsControlJustPressed(0, 175) then
+                Nui.Send({ action = 'card', documents = documents, docIndex = docIndex, draggable = cardInteractive(), interactive = cardInteractive(), seat = cardSeat })
+            elseif IsControlJustPressed(0, 175) or IsDisabledControlJustPressed(0, 175) then
                 docIndex = DelibMdt.Documents.Cycle(docIndex, #documents, 1)
-                Nui.Send({ action = 'card', documents = documents, docIndex = docIndex, draggable = workspaceOpen })
+                Nui.Send({ action = 'card', documents = documents, docIndex = docIndex, draggable = cardInteractive(), interactive = cardInteractive(), seat = cardSeat })
             end
         end
         pushHud()
@@ -508,12 +577,20 @@ CreateThread(function()
         local holding = IsControlPressed(0, 344) or IsDisabledControlPressed(0, 344)
         if holding ~= interactHeld and not expanded then
             interactHeld = holding
-            Nui.Focus(interactHeld or card ~= nil or documents ~= nil)
+            Nui.Focus(interactHeld)
         end
         -- DELIB_Interactions disables Left Alt (control 19) every frame.
         if (IsControlPressed(0, 19) or IsDisabledControlPressed(0, 19))
             and (IsControlJustPressed(0, 344) or IsDisabledControlJustPressed(0, 344)) then
             TriggerEvent('delib_mdt:client:toggleExpanded')
+        end
+        if (card or documents) and type(IsRawKeyPressed) == 'function' and IsRawKeyPressed(0xDC) then
+            if not dismissRawDown then
+                dismissRawDown = true
+                TriggerEvent('delib_mdt:client:dismissCard')
+            end
+        else
+            dismissRawDown = false
         end
         if expanded then
             DisableControlAction(0, 1, true)

@@ -210,6 +210,11 @@ RegisterNUICallback('dismissCard', function(_, cb)
     cb({ ok = true })
 end)
 
+RegisterNUICallback('cycleDocs', function(data, cb)
+    TriggerEvent('delib_mdt:client:cycleDocs', data and data.direction or 1)
+    cb({ ok = true })
+end)
+
 RegisterNUICallback('seed', function(_, cb)
     TriggerServerEvent('delib_mdt:server:seed')
     cb({ ok = true })

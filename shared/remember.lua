@@ -56,6 +56,8 @@ function Remember.SanitizePerson(person)
         name = name,
         dob = trim(stripControls(person.dob)):sub(1, 16),
         gender = trim(stripControls(person.gender)):sub(1, 16),
+        sex = trim(stripControls(person.sex)):sub(1, 8),
+        licenseExpiry = trim(stripControls(person.licenseExpiry)):sub(1, 16),
         license = trim(stripControls(person.license)):sub(1, 24),
         licenseNumber = trim(stripControls(person.licenseNumber or person.idNumber)):sub(1, 24),
         idNumber = trim(stripControls(person.idNumber or person.licenseNumber)):sub(1, 24),
@@ -65,6 +67,17 @@ function Remember.SanitizePerson(person)
         parole = person.parole == true,
         probation = person.probation == true,
     }
+    local male = DelibMdt.Registry.IsMaleFlag(person.isMale)
+    if male == nil then
+        male = DelibMdt.Registry.IsMaleFlag(person.sex or person.gender)
+    end
+    if male ~= nil then
+        out.isMale = male
+        out.sex = male and 'M' or 'F'
+        if out.gender == '' then
+            out.gender = male and 'Male' or 'Female'
+        end
+    end
     if type(person.warrants) == 'table' then
         out.warrants = {}
         for i = 1, math.min(#person.warrants, 8) do

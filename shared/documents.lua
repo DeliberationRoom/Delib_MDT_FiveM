@@ -159,11 +159,39 @@ function Documents.BuildCards(person, vehicle, today)
             total = #decisions,
         }
         if decision.kind == 'license' then
-            card.name = person.name
-            card.dob = person.dob
-            card.gender = person.gender
-            card.licenseNumber = person.licenseNumber or person.idNumber
-            card.address = person.address
+            local built = DelibMdt.IdCard.Build(person, person.licenseKind, today)
+            card.name = built.name
+            card.dob = built.dob
+            card.gender = built.gender
+            card.sex = built.sex
+            card.isMale = built.isMale
+            card.licenseNumber = built.licenseNumber
+            card.number = built.number
+            card.address = built.address
+            card.first = built.first
+            card.last = built.last
+            card.signature = built.signature
+            card.title = built.title
+            card.department = built.department
+            card.driverLicense = built.driverLicense
+            card.class = built.class
+            card.expiry = built.expiry
+            card.exp = built.exp
+            card.issued = built.issued
+            card.iss = built.iss
+            card.statusLine = built.statusLine
+            card.statusGood = built.statusGood
+            card.expired = built.expired
+            card.kind = built.kind
+            if not decision.produced then
+                card.driverLicense = false
+                card.title = 'IDENTIFICATION CARD'
+                card.department = 'IDENTIFICATION BUREAU'
+                card.class = nil
+                card.expiry = '-'
+                card.exp = '-'
+                card.statusLine = 'NO DRIVER LICENSE'
+            end
         elseif decision.kind == 'registration' and vehicle then
             card.plate = vehicle.plate
             card.model = vehicle.model
