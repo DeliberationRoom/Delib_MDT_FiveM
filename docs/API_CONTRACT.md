@@ -40,6 +40,8 @@ When Core is running, the client reads `GetLocalOfficer`, `GetSyncedIncident`, a
 | `SaveDebounceMs` | `1500` | Debounced disk writes |
 | `DefaultOfficer` | Jack Villa / 923 / LSPD | Copied onto new records |
 | `LprRange` | `20.0` | Metres ahead/behind |
+| `LookupNearbyRange` | `25.0` | Metres for Lookup auto-suggest / nearby quick-fill |
+| `WorldScanRange` | `80.0` | Metres for remembering nearby peds/vehicles into the registry |
 | `RequireEmergencyVehicle` | `true` | Monitor and workspace need an emergency vehicle |
 
 ## Client exports (`PoliceComputerApi` / `PoliceComputerAppApi`)
@@ -83,7 +85,10 @@ When Core is running, the client reads `GetLocalOfficer`, `GetSyncedIncident`, a
 | --- | --- | --- |
 | `delib_mdt:server:ready` | client → server | none |
 | `delib_mdt:client:state` | server → client | MDT snapshot |
-| `delib_mdt:server:search` | client → server | `query, mode` |
+| `delib_mdt:server:search` | client → server | `query, mode, nearbyVehicles, lprPlate` |
+| `delib_mdt:server:attachArrest` | client → server | `incidentId, arrestId` |
+| `delib_mdt:server:detachArrest` | client → server | `incidentId, arrestId` |
+| `delib_mdt:server:linkArrestIncident` | client → server | `arrestId, incidentId` |
 | `delib_mdt:client:searchResult` | server → client | `{ people, vehicles, label }` |
 | `delib_mdt:server:saveRecord` | client → server | record table |
 | `delib_mdt:server:saveDraft` | client → server | draft snapshot |
@@ -94,8 +99,8 @@ When Core is running, the client reads `GetLocalOfficer`, `GetSyncedIncident`, a
 
 `data/mdt_store.json` holds `records`, `hotlist`, `safetyFlags`, `drafts`, `towLog`, `officers`, `people`, `registryPeople`, `registryVehicles`, `customCharges`, `sequences`, `callLog`, and `recentSearches`.
 
-Incident numbers are `LSPD` + year + four-digit sequence. Other records use `CIT` / `WRN` / `ARR` prefixes. Evidence custody is append-only.
+Incident numbers are `LSPD` + year + four-digit sequence. Other records use `CIT` / `WRN` / `ARR` prefixes. Incident reports store `suspect`, `victim`, `complainant`, `charges`, and `attachedArrestIds`. Arrest reports store `linkedIncidentId`. Evidence custody is append-only. Empty Lookup queries return nearby vehicles only; typed queries may search the historical registry.
 
 ## NUI preview
 
-`html/index.html?preview=monitor|overview|lpr|lookup|records|id|docs` renders demo state without FiveM.
+`html/index.html?preview=monitor|overview|lpr|lookup|records|incident|id|docs` renders demo state without FiveM.

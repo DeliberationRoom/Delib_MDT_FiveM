@@ -8,215 +8,254 @@
 </head>
 <body>
   <div id="app">
-    <section id="monitor" class="monitor hidden">
-      <header class="monitor-head">
-        <div>
-          <div class="kicker">PATROL MONITOR</div>
-          <div id="mon-unit" class="unit-line">UNIT 923 · LSPD</div>
+    <div id="mdt-stage" class="mdt-stage hidden">
+      <div id="radar-dock" class="radar-dock hidden">
+        <div class="radar-head">
+          <span>RADAR</span>
+          <span id="radar-lock" class="radar-chip">READY</span>
         </div>
-        <div class="badges">
-          <span id="badge-call" class="badge hidden">NEW CALL</span>
-          <span id="badge-lpr" class="badge hit hidden">LPR HIT</span>
-          <span id="mon-chip" class="chip scanning">SCANNING</span>
+        <div class="radar-cols">
+          <span></span><span>TARGET MPH</span><span>FAST MPH</span>
         </div>
-      </header>
-      <div class="plates">
-        <div class="plate-box">
-          <span>FRONT</span>
-          <strong id="mon-front">--------</strong>
+        <div class="radar-row">
+          <b>FRONT</b>
+          <strong id="radar-front">---</strong>
+          <strong id="radar-front-fast">---</strong>
         </div>
-        <div class="plate-box">
-          <span>REAR</span>
-          <strong id="mon-rear">--------</strong>
+        <div class="radar-row">
+          <b>REAR</b>
+          <strong id="radar-rear">---</strong>
+          <strong id="radar-rear-fast">---</strong>
         </div>
+        <div class="radar-patrol">
+          <span>PATROL</span><strong id="radar-patrol">0</strong>
+          <span>LIMIT</span><strong id="radar-limit">35</strong>
+        </div>
+        <div class="radar-keys">F19 RADAR · F21 LOCK · F23 RESET</div>
       </div>
-      <div class="monitor-meta">
-        <div><span>STATUS</span><b id="mon-duty">In Service</b></div>
-        <div><span>LOCATION</span><b id="mon-loc">Postal —, —</b></div>
-      </div>
-      <div id="mon-call" class="monitor-call">No active call</div>
-    </section>
 
-    <section id="lpr-popup" class="lpr-popup hidden">
-      <div class="accent"></div>
-      <div class="popup-head">
-        <span>LPR</span>
-        <span id="popup-chip" class="chip scanning">SCANNING</span>
-      </div>
-      <div id="popup-rows"></div>
-    </section>
+      <section id="workspace" class="toughbook">
+        <div class="bezel">
+          <span class="screw tl"></span><span class="screw tr"></span>
+          <span class="screw bl"></span><span class="screw br"></span>
+          <span class="led" title="POWER"></span>
+          <div class="screen">
+            <header class="topbar">
+              <div class="brand">
+                <div class="shield" aria-hidden="true">
+                  <svg viewBox="0 0 48 56"><path d="M24 2 L44 10 V26 C44 40 34 50 24 54 C14 50 4 40 4 26 V10 Z" fill="#d6ac54" stroke="#f0d48a" stroke-width="2"/><text x="24" y="32" text-anchor="middle" font-size="11" font-weight="800" fill="#1a1408">LSPD</text></svg>
+                </div>
+                <div>
+                  <strong id="rail-officer">LSPD | UNIT 923</strong>
+                  <small id="top-officer-name">Jack Villa · 923</small>
+                </div>
+              </div>
+              <nav>
+                <button data-tab="dispatch" class="tab active">DISPATCH <kbd>F7</kbd></button>
+                <button data-tab="lookup" class="tab">LOOKUP <kbd>F5</kbd></button>
+                <button data-tab="records" class="tab">RECORDS <kbd>F6</kbd></button>
+                <button data-tab="map" class="tab">MAP <kbd>F8</kbd></button>
+              </nav>
+              <div class="top-status">
+                <span id="top-duty" class="status-pill">AVAILABLE</span>
+                <span id="top-clock">22:17</span>
+                <button id="btn-scale-up" type="button">+</button>
+                <button id="btn-scale-down" type="button">-</button>
+              </div>
+            </header>
 
-    <section id="workspace" class="workspace hidden">
-      <aside class="rail">
-        <div class="brand">
-          <div class="brand-mark">MDT</div>
-          <div>
-            <strong>POLICE COMPUTER</strong>
-            <small id="rail-officer">Jack Villa · 923</small>
-          </div>
-        </div>
-        <nav>
-          <button data-tab="overview" class="tab active"><kbd>F1</kbd> Overview</button>
-          <button data-tab="lpr" class="tab"><kbd>F2</kbd> LPR</button>
-          <button data-tab="lookup" class="tab"><kbd>F5</kbd> Lookup</button>
-          <button data-tab="records" class="tab"><kbd>F6</kbd> Records</button>
-          <button data-tab="dispatch" class="tab"><kbd>F7</kbd> Dispatch</button>
-          <button data-tab="map" class="tab"><kbd>F8</kbd> Map</button>
-        </nav>
-        <button id="btn-close" class="ghost">Close (F11)</button>
-      </aside>
-      <main>
-        <header class="topbar">
-          <div>
-            <div class="kicker" id="page-kicker">OVERVIEW</div>
-            <h1 id="page-title">Active Call First</h1>
-          </div>
-          <div class="top-status">
-            <span id="top-duty" class="chip">In Service</span>
-            <span id="top-clock">--:--</span>
-          </div>
-        </header>
+            <main>
+              <section id="tab-dispatch" class="tab-page">
+                <div class="dispatch-grid">
+                  <aside class="col-left">
+                    <article id="my-call" class="panel my-call"></article>
+                    <article class="panel">
+                      <div class="kicker">AVAILABLE CALLS</div>
+                      <div id="available-calls" class="list"></div>
+                    </article>
+                  </aside>
+                  <section class="col-center">
+                    <article id="active-call" class="call-card">
+                      <div class="call-top">
+                        <div>
+                          <span id="call-active-pill" class="active-pill">ACTIVE</span>
+                          <h2 id="call-type">No active call</h2>
+                          <p id="call-loc">Stand by for dispatch.</p>
+                          <p id="call-cross" class="muted"></p>
+                        </div>
+                        <div class="timer">
+                          <span id="call-asg">ASG --:--</span>
+                          <strong id="call-timer">00:00</strong>
+                          <em>ELAPSED</em>
+                        </div>
+                      </div>
+                      <p id="call-meta" class="muted"></p>
+                      <button id="btn-waypoint" class="linkish">Waypoint set</button>
+                      <div class="detail-block">
+                        <div class="kicker">DETAILS</div>
+                        <p id="call-advisory" class="advisory"></p>
+                        <p id="call-caution" class="caution"></p>
+                      </div>
+                      <div class="detail-block">
+                        <div class="kicker">SUSPECT</div>
+                        <p id="call-suspect">No suspect description.</p>
+                      </div>
+                      <div class="detail-block">
+                        <div class="kicker">UPDATES (NEWEST FIRST)</div>
+                        <div id="call-updates" class="list"></div>
+                      </div>
+                      <div class="call-actions">
+                        <button id="btn-new-report" class="primary">New Report</button>
+                        <button id="btn-new-arrest">New Arrest Report</button>
+                      </div>
+                    </article>
+                  </section>
+                  <aside class="col-right">
+                    <article class="panel">
+                      <div class="kicker">QUICK QUERY · PLATE OR NAME</div>
+                      <div class="search-row">
+                        <input id="quick-q" placeholder="Plate or name" />
+                        <button id="btn-quick-run" class="primary">RUN</button>
+                      </div>
+                    </article>
+                    <article class="panel plate-reader">
+                      <div class="reader-head">
+                        <div class="kicker">PLATE READER</div>
+                        <button id="btn-lpr-history" type="button">HISTORY</button>
+                      </div>
+                      <div class="plates">
+                        <div class="plate-box"><span>FRONT</span><strong id="lpr-front"></strong><em id="lpr-front-flags"></em></div>
+                        <div class="plate-box"><span>REAR</span><strong id="lpr-rear"></strong><em id="lpr-rear-flags"></em></div>
+                      </div>
+                      <div id="lpr-history" class="list hidden"></div>
+                    </article>
+                    <article class="panel">
+                      <div class="kicker">MY STATUS</div>
+                      <div class="status-grid" id="duty-row"></div>
+                    </article>
+                    <div class="btn-row">
+                      <button id="btn-waypoint-right">WAYPOINT</button>
+                      <button id="btn-end-call" class="danger">END + AVAIL</button>
+                    </div>
+                  </aside>
+                </div>
+              </section>
 
-        <section id="tab-overview" class="tab-page">
-          <article id="active-call" class="call-card">
-            <div class="call-top">
+              <section id="tab-lookup" class="tab-page hidden">
+                <div class="search-row">
+                  <input id="lookup-q" placeholder="Name, DOB, ID, or plate" />
+                  <button data-mode="all" class="mode active">ALL</button>
+                  <button data-mode="people" class="mode">PEOPLE</button>
+                  <button data-mode="plates" class="mode">PLATES</button>
+                  <button id="btn-search" class="primary">Search</button>
+                </div>
+                <div id="detect-label" class="muted">AUTO-DETECT</div>
+                <div id="lookup-nearby" class="nearby-suggest"></div>
+                <div id="recent" class="recent"></div>
+                <div id="lookup-results" class="split"></div>
+              </section>
+
+              <section id="tab-records" class="tab-page hidden">
+                <div id="draft-banner" class="banner hidden">
+                  Unfinished draft found.
+                  <button id="btn-restore-draft">Restore</button>
+                  <button id="btn-discard-draft">Discard</button>
+                </div>
+                <div class="search-row">
+                  <select id="record-type">
+                    <option value="">All types</option>
+                    <option>Incident report</option>
+                    <option>Citation</option>
+                    <option>Warning</option>
+                    <option>Arrest report</option>
+                  </select>
+                  <input id="record-q" placeholder="Search records" />
+                  <button data-create="Incident report">New Report</button>
+                  <button data-create="Arrest report">Add Arrest Report</button>
+                  <button data-create="Citation">Citation</button>
+                  <button data-create="Warning">Warning</button>
+                  <button id="btn-cases">Cases</button>
+                  <button id="btn-tow">Tow Log</button>
+                </div>
+                <div id="record-list" class="list"></div>
+                <div id="record-editor" class="editor hidden"></div>
+                <div id="record-detail" class="panel hidden"></div>
+                <div id="cases-view" class="panel hidden"></div>
+                <div id="tow-view" class="panel hidden"></div>
+              </section>
+
+              <section id="tab-map" class="tab-page hidden">
+                <div class="map-layout">
+                  <div class="map-stage">
+                    <canvas id="patrol-map" width="980" height="620"></canvas>
+                    <button id="btn-center-unit" class="map-center" type="button">Center on Unit</button>
+                  </div>
+                  <aside class="panel">
+                    <div class="kicker">POSTAL LOOKUP</div>
+                    <div class="search-row">
+                      <input id="postal-q" placeholder="Postal code" />
+                      <button id="btn-postal" class="primary">GO TO POSTAL</button>
+                    </div>
+                    <div class="kicker">SETTINGS</div>
+                    <label>Officer name <input id="set-name" /></label>
+                    <label>Unit <input id="set-unit" /></label>
+                    <label>Department <input id="set-dept" /></label>
+                    <label>Badge <input id="set-badge" /></label>
+                    <button id="btn-save-officer">Save Officer</button>
+                  </aside>
+                </div>
+              </section>
+
+              <section id="tab-tools" class="tab-page hidden">
+                <article class="panel">
+                  <div class="kicker">TOOLS</div>
+                  <div class="btn-row wrap">
+                    <button data-create="Incident report">Incident Report</button>
+                    <button data-create="Arrest report">Arrest Report</button>
+                    <button data-create="Citation">Citation</button>
+                    <button data-create="Warning">Warning</button>
+                    <button id="btn-tools-cases">Cases</button>
+                    <button id="btn-tools-tow">Tow Log</button>
+                  </div>
+                  <div class="kicker">REQUEST BACKUP</div>
+                  <div class="btn-row wrap" id="backup-row"></div>
+                  <div class="kicker">SHIFT TOTALS</div>
+                  <div id="totals" class="totals"></div>
+                </article>
+              </section>
+
+              <section id="tab-settings" class="tab-page hidden">
+                <article class="panel">
+                  <div class="kicker">SETTINGS</div>
+                  <p>Officer profile is edited on the Map tab. Scale uses the + / - keys on the header.</p>
+                  <div class="kicker">LPR ALERTS</div>
+                  <div id="alert-toggles"></div>
+                </article>
+              </section>
+            </main>
+
+            <footer class="bottom-bar">
               <div>
-                <div class="kicker">ACTIVE CALL</div>
-                <h2 id="call-type">No active call</h2>
-                <p id="call-loc">Stand by for dispatch.</p>
+                <button id="btn-lpr-toggle" type="button">LPR ON F16</button>
+                <span>MAP: SAT</span>
               </div>
-              <div class="timer">
-                <span>ON CALL</span>
-                <strong id="call-timer">00:00</strong>
+              <div id="interact-hint">HOLD F11 TO INTERACT · ALT+F11 FULL</div>
+              <div>
+                <button data-tab="tools" class="tab">TOOLS</button>
+                <button data-tab="settings" class="tab">SETTINGS</button>
               </div>
-            </div>
-            <p id="call-advisory" class="advisory"></p>
-            <p id="call-caution" class="caution"></p>
-            <div class="call-actions">
-              <button id="btn-waypoint">Waypoint</button>
-              <button id="btn-new-report" class="primary">New Report</button>
-              <button id="btn-end-call" class="danger">End + Available</button>
-            </div>
-          </article>
-          <div class="overview-grid">
-            <article class="panel">
-              <div class="kicker">OFFICER / UNIT</div>
-              <h3 id="ov-officer">Jack Villa</h3>
-              <p id="ov-unit">Unit 923 · LSPD · Badge 923</p>
-            </article>
-            <article class="panel">
-              <div class="kicker">SHIFT TOTALS</div>
-              <div id="totals" class="totals"></div>
-            </article>
-            <article class="panel">
-              <div class="kicker">QUICK CREATE</div>
-              <div class="btn-row wrap">
-                <button data-create="Incident report">Incident Report</button>
-                <button data-create="Citation">Citation</button>
-                <button data-create="Warning">Warning</button>
-                <button data-create="Arrest report">Arrest Report</button>
-              </div>
-            </article>
-            <article class="panel">
-              <div class="kicker">REQUEST BACKUP</div>
-              <div class="btn-row wrap" id="backup-row"></div>
-            </article>
+            </footer>
           </div>
-        </section>
-
-        <section id="tab-lpr" class="tab-page hidden">
-          <div class="lpr-toolbar">
-            <button id="btn-front">FRONT ON</button>
-            <button id="btn-rear">REAR ON</button>
-            <button id="btn-lock">LOCK (L)</button>
+          <div class="hardware">
+            <button id="btn-bright-down" type="button">-</button>
+            <button id="btn-bright-up" type="button">+</button>
+            <span class="hw-key"></span><span class="hw-key"></span><span class="hw-key"></span>
+            <span class="hw-key"></span><span class="hw-key"></span>
+            <button id="btn-power" class="power" type="button" title="Power"></button>
           </div>
-          <div class="plates large">
-            <div class="plate-box"><span>FRONT</span><strong id="lpr-front">--------</strong><em id="lpr-front-flags"></em></div>
-            <div class="plate-box"><span>REAR</span><strong id="lpr-rear">--------</strong><em id="lpr-rear-flags"></em></div>
-          </div>
-          <div class="btn-row">
-            <button id="btn-hotlist">HOTLIST</button>
-            <button id="btn-cite-plate">CITE PLATE</button>
-            <button id="btn-report-plate">REPORT</button>
-            <button id="btn-owner">OWNER &gt;</button>
-          </div>
-          <article class="panel">
-            <div class="kicker">LPR HISTORY · NON-CLEAN ONLY</div>
-            <div id="lpr-history" class="list"></div>
-          </article>
-        </section>
-
-        <section id="tab-lookup" class="tab-page hidden">
-          <div class="search-row">
-            <input id="lookup-q" placeholder="Name, DOB, ID, or plate" />
-            <button data-mode="all" class="mode active">ALL</button>
-            <button data-mode="people" class="mode">PEOPLE</button>
-            <button data-mode="plates" class="mode">PLATES</button>
-            <button id="btn-search" class="primary">Search</button>
-          </div>
-          <div id="detect-label" class="muted">AUTO-DETECT</div>
-          <div id="recent" class="recent"></div>
-          <div id="lookup-results" class="split"></div>
-        </section>
-
-        <section id="tab-records" class="tab-page hidden">
-          <div id="draft-banner" class="banner hidden">
-            Unfinished draft found.
-            <button id="btn-restore-draft">Restore</button>
-            <button id="btn-discard-draft">Discard</button>
-          </div>
-          <div class="search-row">
-            <select id="record-type">
-              <option value="">All types</option>
-              <option>Incident report</option>
-              <option>Citation</option>
-              <option>Warning</option>
-              <option>Arrest report</option>
-            </select>
-            <input id="record-q" placeholder="Search records" />
-            <button data-create="Incident report">New Report</button>
-            <button id="btn-cases">Cases</button>
-            <button id="btn-tow">Tow Log</button>
-          </div>
-          <div id="record-list" class="list"></div>
-          <div id="record-editor" class="editor hidden"></div>
-          <div id="record-detail" class="panel hidden"></div>
-          <div id="cases-view" class="panel hidden"></div>
-          <div id="tow-view" class="panel hidden"></div>
-        </section>
-
-        <section id="tab-dispatch" class="tab-page hidden">
-          <article id="offered-call" class="panel hidden"></article>
-          <article id="dispatch-active" class="panel"></article>
-          <div class="btn-row wrap" id="duty-row"></div>
-          <article class="panel">
-            <div class="kicker">CALL LOG</div>
-            <div id="call-log" class="list"></div>
-          </article>
-        </section>
-
-        <section id="tab-map" class="tab-page hidden">
-          <div class="map-layout">
-            <canvas id="patrol-map" width="980" height="620"></canvas>
-            <aside class="panel">
-              <div class="kicker">POSTAL LOOKUP</div>
-              <div class="search-row">
-                <input id="postal-q" placeholder="Postal code" />
-                <button id="btn-postal" class="primary">GO TO POSTAL</button>
-              </div>
-              <div class="kicker">SETTINGS</div>
-              <label>Officer name <input id="set-name" /></label>
-              <label>Unit <input id="set-unit" /></label>
-              <label>Department <input id="set-dept" /></label>
-              <label>Badge <input id="set-badge" /></label>
-              <button id="btn-save-officer">Save Officer</button>
-              <div class="kicker">LPR ALERTS</div>
-              <div id="alert-toggles"></div>
-            </aside>
-          </div>
-        </section>
-      </main>
-    </section>
+        </div>
+      </section>
+    </div>
 
     <section id="id-card" class="id-card hidden">
       <div class="id-head">
@@ -232,6 +271,19 @@
       <div class="id-foot">Dismiss with \ or Close</div>
     </section>
 
+    <div id="charge-modal" class="modal hidden">
+      <div class="panel charge-modal-panel">
+        <div class="modal-head">
+          <div>
+            <div class="kicker">PENAL CODE</div>
+            <h3>See All Charges</h3>
+          </div>
+          <button id="charge-modal-close" type="button">Close</button>
+        </div>
+        <input id="charge-modal-q" placeholder="Filter charges" />
+        <div id="charge-modal-body" class="charge-modal-body"></div>
+      </div>
+    </div>
     <div id="receipt" class="receipt hidden"></div>
     <div id="confirm" class="modal hidden">
       <div class="panel">

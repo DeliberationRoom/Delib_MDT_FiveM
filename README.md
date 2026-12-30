@@ -21,8 +21,8 @@ ensure DELIB_MDT
 
 Sit in an emergency vehicle.
 
-- **Compact Patrol Monitor:** live front/rear LPR plates (blank when no plate is in view unless locked), `SCANNING` / `HIT` / `OFF`, duty status, street and postal, active call, and `NEW CALL` / `LPR HIT` badges. Toggle with `/delib_mdt_monitor` or the Interactions wheel.
-- **Full workspace:** `F11` or `/delib_mdt`. Tabs: `F1` Overview, `F2` LPR, `F5` Lookup, `F6` Records, `F7` Dispatch, `F8` Map.
+- **Compact Toughbook:** the same full MDT as the large workspace, scaled into the bottom-right corner. Hold `F11` to interact. `Alt+F11` expands it. The docked radar slides up above the bezel when radar is on.
+- **Full workspace:** `F11` closes the expanded MDT back to compact. Tabs: `F7` Dispatch, `F5` Lookup, `F6` Records, `F8` Map.
 - **LPR lock:** `L` holds the front plate after it leaves view.
 - **ID / documents card:** stays up until `\` (backslash) or Close. Driver documents cycle with `<` / `>` or Left/Right arrows.
 
@@ -30,7 +30,9 @@ Overview is **Active Call First**: call type, location/postal, advisory and CAUT
 
 ## Records
 
-Incident reports number as `LSPD20260001`. Citations, warnings, and arrests use `CIT`, `WRN`, and `ARR` numbers. Drafts autosave to the server store. VOID keeps the number; RESTORE brings the record back. PRINT writes a numbered receipt and plays a Web Audio printer sound. Simulated court records a roleplay outcome only.
+Incident reports number as `LSPD20260001`. Citations, warnings, and arrests use `CIT`, `WRN`, and `ARR` numbers. Incident reports keep separate Suspect, Victim, and Complainant sections, a charges picker, and attached Arrest Reports. Drafts autosave to the server store. VOID keeps the number; RESTORE brings the record back. PRINT writes a numbered receipt and plays a Web Audio printer sound. Simulated court records a roleplay outcome only.
+
+Lookup auto-fill uses only a live LPR hit or a vehicle currently within `Config.LookupNearbyRange` (25 m). Historical registry plates stay searchable after the officer types a query. The map supports drag-pan, scroll zoom, and **Center on Unit**. F11 closes the large MDT while it is open.
 
 LPR History lists **only non-clean plates**: STOLEN, BOLO, WANTED, HOTLIST, REG EXPIRED, UNINSURED, LIC SUSPENDED.
 
@@ -64,7 +66,7 @@ lua5.4 tests/run_tests.lua
 node --check html/app.js
 ```
 
-Open `html/index.html?preview=monitor` (or `overview`, `lpr`, `lookup`, `records`, `id`, `docs`) in a browser to preview the NUI.
+Open `html/index.html?preview=dispatch` (or `compact`, `lookup`, `records`, `incident`, `map`, `id`, `docs`) in a browser to preview the NUI.
 
 ## Credits
 

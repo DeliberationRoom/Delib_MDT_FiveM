@@ -10,7 +10,7 @@ end
 for i = 0, 9 do
     allowed[tostring(i)] = true
 end
-for i = 1, 12 do
+for i = 1, 24 do
     allowed['F' .. i] = true
 end
 

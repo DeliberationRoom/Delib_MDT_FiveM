@@ -90,6 +90,34 @@ function World.DescribePed(ped)
     return person
 end
 
+function World.NearbyVehicles(maxDist)
+    maxDist = maxDist or (Config.LookupNearbyRange or 25.0)
+    local vehicles = {}
+    local player = PlayerPedId()
+    local origin = GetEntityCoords(player)
+    local playerVeh = World.PlayerVehicle()
+    local handle, vehicle = FindFirstVehicle()
+    local ok = true
+    while ok do
+        if vehicle ~= playerVeh and DoesEntityExist(vehicle) then
+            local dist = #(GetEntityCoords(vehicle) - origin)
+            if dist <= maxDist then
+                local info = World.DescribeVehicle(vehicle)
+                if info then
+                    info.distance = dist
+                    vehicles[#vehicles + 1] = info
+                end
+            end
+        end
+        ok, vehicle = FindNextVehicle(handle)
+    end
+    EndFindVehicle(handle)
+    table.sort(vehicles, function(a, b)
+        return (a.distance or 9999) < (b.distance or 9999)
+    end)
+    return vehicles
+end
+
 function World.ScanNearby()
     pedCache:Prune(function(handle)
         return DoesEntityExist(handle)
@@ -97,12 +125,13 @@ function World.ScanNearby()
     local people, vehicles = {}, {}
     local player = PlayerPedId()
     local origin = GetEntityCoords(player)
+    local scanRange = Config.WorldScanRange or 80.0
     local handle, ped = FindFirstPed()
     local ok = true
     while ok do
         if ped ~= player and DoesEntityExist(ped) and IsPedHuman(ped) then
             local dist = #(GetEntityCoords(ped) - origin)
-            if dist <= 80.0 then
+            if dist <= scanRange then
                 people[#people + 1] = World.DescribePed(ped)
             end
         end
@@ -115,8 +144,12 @@ function World.ScanNearby()
     while ok do
         if DoesEntityExist(vehicle) then
             local dist = #(GetEntityCoords(vehicle) - origin)
-            if dist <= 80.0 then
-                vehicles[#vehicles + 1] = World.DescribeVehicle(vehicle)
+            if dist <= scanRange then
+                local info = World.DescribeVehicle(vehicle)
+                if info then
+                    info.distance = dist
+                    vehicles[#vehicles + 1] = info
+                end
             end
         end
         ok, vehicle = FindNextVehicle(vhandle)

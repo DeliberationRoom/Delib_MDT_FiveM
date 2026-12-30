@@ -41,6 +41,19 @@ function LprClient.ToggleFront()
     end
 end
 
+function LprClient.ToggleBoth()
+    local on = not (state.frontOn or state.rearOn)
+    state.frontOn = on
+    state.rearOn = on
+    if not on then
+        state.frontPlate = ''
+        state.rearPlate = ''
+        state.frontAlerts = {}
+        state.rearAlerts = {}
+    end
+    return on
+end
+
 function LprClient.ToggleRear()
     state.rearOn = not state.rearOn
     if not state.rearOn then
@@ -166,6 +179,16 @@ end
 
 function LprClient.FrontDisplay()
     return Lpr.DisplayPlate(state.frontPlate, state.lockedPlate, state.locked)
+end
+
+function LprClient.LivePlate()
+    if state.frontPlate and state.frontPlate ~= '' then
+        return state.frontPlate
+    end
+    if state.rearPlate and state.rearPlate ~= '' then
+        return state.rearPlate
+    end
+    return ''
 end
 
 function LprClient.Chip()

@@ -153,13 +153,7 @@ RegisterNetEvent('delib_mdt:server:rememberWorld', function(payload)
     Store.MarkDirty()
 end)
 
-RegisterNetEvent('delib_mdt:server:search', function(query, mode)
-    local src = source
-    local store = Store.Data()
-    local key = Store.PlayerKey(src)
-    store.recentSearches[key] = Lookup.AddRecent(store.recentSearches[key], query, Constants.RecentSearchCap)
-    Store.MarkDirty()
-    local result = Registry.Search(store, query, mode)
+local function decorateSearchResult(store, result)
     for i = 1, #result.people do
         local person = result.people[i]
         person.safetyFlags = StoreLogic.GetSafetyFlags(store, person.name)
@@ -174,6 +168,41 @@ RegisterNetEvent('delib_mdt:server:search', function(query, mode)
             vehicle.ownerRecord = Registry.GetPerson(store, vehicle.owner)
         end
     end
+    return result
+end
+
+RegisterNetEvent('delib_mdt:server:search', function(query, mode, nearbyVehicles, lprPlate)
+    local src = source
+    local store = Store.Data()
+    local key = Store.PlayerKey(src)
+    query = query or ''
+    mode = mode or 'all'
+    if Lookup.AllowHistorySearch(query) then
+        store.recentSearches[key] = Lookup.AddRecent(store.recentSearches[key], query, Constants.RecentSearchCap)
+        Store.MarkDirty()
+        local result = decorateSearchResult(store, Registry.Search(store, query, mode))
+        TriggerClientEvent('delib_mdt:client:searchResult', src, result)
+        push(src)
+        return
+    end
+    -- Empty query: never search or auto-fill from historical registry plates.
+    local nearby = Lookup.NearbyVehicles(nearbyVehicles)
+    local suggestPlate = Lookup.AutoSuggest(nearby, lprPlate, Registry.VehicleList(store))
+    local vehicles = {}
+    for i = 1, #nearby do
+        local live = nearby[i]
+        local stored = Registry.GetVehicle(store, live.plate) or live
+        stored.distance = live.distance
+        stored.nearby = true
+        vehicles[#vehicles + 1] = stored
+    end
+    local result = decorateSearchResult(store, {
+        people = {},
+        vehicles = vehicles,
+        label = 'NEARBY ONLY',
+        nearby = true,
+        suggestPlate = suggestPlate or '',
+    })
     TriggerClientEvent('delib_mdt:client:searchResult', src, result)
     push(src)
 end)
@@ -269,6 +298,39 @@ end)
 RegisterNetEvent('delib_mdt:server:linkCase', function(recordId, caseNumber)
     local src = source
     Cases.Link(Store.Data(), recordId, caseNumber)
+    Store.MarkDirty()
+    push(src)
+end)
+
+RegisterNetEvent('delib_mdt:server:attachArrest', function(incidentId, arrestId)
+    local src = source
+    local incident, err = Records.AttachArrest(Store.Data(), incidentId, arrestId)
+    if not incident then
+        TriggerClientEvent('delib_mdt:client:toast', src, 'Records', err or 'attach_failed', 'error')
+        return
+    end
+    Store.MarkDirty()
+    push(src)
+end)
+
+RegisterNetEvent('delib_mdt:server:detachArrest', function(incidentId, arrestId)
+    local src = source
+    local incident, err = Records.DetachArrest(Store.Data(), incidentId, arrestId)
+    if not incident and err then
+        TriggerClientEvent('delib_mdt:client:toast', src, 'Records', err or 'detach_failed', 'error')
+        return
+    end
+    Store.MarkDirty()
+    push(src)
+end)
+
+RegisterNetEvent('delib_mdt:server:linkArrestIncident', function(arrestId, incidentId)
+    local src = source
+    local linked, err = Records.LinkArrestToIncident(Store.Data(), arrestId, incidentId)
+    if not linked then
+        TriggerClientEvent('delib_mdt:client:toast', src, 'Records', err or 'link_failed', 'error')
+        return
+    end
     Store.MarkDirty()
     push(src)
 end)

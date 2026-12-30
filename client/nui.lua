@@ -24,10 +24,40 @@ RegisterNUICallback('close', function(_, cb)
     cb({ ok = true })
 end)
 
+RegisterNUICallback('collapse', function(_, cb)
+    TriggerEvent('delib_mdt:client:collapseWorkspace')
+    cb({ ok = true })
+end)
+
+RegisterNUICallback('expand', function(_, cb)
+    TriggerEvent('delib_mdt:client:expandWorkspace')
+    cb({ ok = true })
+end)
+
+RegisterNUICallback('toggleLpr', function(_, cb)
+    DelibMdt.LprClient.ToggleBoth()
+    cb({ ok = true })
+end)
+
 RegisterNUICallback('search', function(data, cb)
     DelibMdt.World.ScanNearby()
-    TriggerServerEvent('delib_mdt:server:search', data.query or '', data.mode or 'all')
+    local nearby = DelibMdt.World.NearbyVehicles(Config.LookupNearbyRange or 25.0)
+    local lprPlate = DelibMdt.LprClient.LivePlate()
+    TriggerServerEvent('delib_mdt:server:search', data.query or '', data.mode or 'all', nearby, lprPlate)
     cb({ ok = true })
+end)
+
+RegisterNUICallback('lookupSuggest', function(_, cb)
+    local nearby = DelibMdt.World.NearbyVehicles(Config.LookupNearbyRange or 25.0)
+    local lprPlate = DelibMdt.LprClient.LivePlate()
+    local plate, source = DelibMdt.Lookup.AutoSuggest(nearby, lprPlate)
+    cb({
+        ok = true,
+        nearby = nearby,
+        lprPlate = lprPlate or '',
+        suggestPlate = plate or '',
+        source = source,
+    })
 end)
 
 RegisterNUICallback('saveRecord', function(data, cb)
@@ -72,6 +102,21 @@ end)
 
 RegisterNUICallback('linkCase', function(data, cb)
     TriggerServerEvent('delib_mdt:server:linkCase', data.id, data.caseNumber)
+    cb({ ok = true })
+end)
+
+RegisterNUICallback('attachArrest', function(data, cb)
+    TriggerServerEvent('delib_mdt:server:attachArrest', data.incidentId, data.arrestId)
+    cb({ ok = true })
+end)
+
+RegisterNUICallback('detachArrest', function(data, cb)
+    TriggerServerEvent('delib_mdt:server:detachArrest', data.incidentId, data.arrestId)
+    cb({ ok = true })
+end)
+
+RegisterNUICallback('linkArrestIncident', function(data, cb)
+    TriggerServerEvent('delib_mdt:server:linkArrestIncident', data.arrestId, data.incidentId)
     cb({ ok = true })
 end)
 

@@ -22,6 +22,7 @@ loadRoot('shared/lookup.lua')
 loadRoot('shared/vehicle_colors.lua')
 loadRoot('shared/world_cache.lua')
 loadRoot('shared/lpr.lua')
+loadRoot('shared/radar.lua')
 loadRoot('shared/documents.lua')
 loadRoot('shared/idcard.lua')
 loadRoot('shared/records.lua')
@@ -283,11 +284,34 @@ end)
 
 test('keybinds allow letters numbers F-keys and approved backslash', function()
     assertTrue(Keys.IsAllowedBind('F11'))
+    assertTrue(Keys.IsAllowedBind('F16'))
+    assertTrue(Keys.IsAllowedBind('F19'))
+    assertTrue(Keys.IsAllowedBind('F21'))
+    assertTrue(Keys.IsAllowedBind('F23'))
     assertTrue(Keys.IsAllowedBind('L'))
     assertTrue(Keys.IsAllowedBind('1'))
     assertTrue(not Keys.IsAllowedBind('\\'))
     assertTrue(Keys.IsAllowedBind('\\', { allowBackslash = true }))
     assertTrue(not Keys.IsAllowedBind('OEM_3'))
+end)
+
+test('radar hides on foot and while the full MDT is expanded', function()
+    local Radar = DelibMdt.Radar
+    assertTrue(Radar.ShouldShow(true, true, false))
+    assertTrue(not Radar.ShouldShow(false, true, false))
+    assertTrue(not Radar.ShouldShow(true, true, true))
+    assertTrue(not Radar.ShouldShow(true, false, false))
+    assertEqual(Radar.Format(0), '---')
+    assertEqual(Radar.Mph(10), 22)
+    local picked = Radar.PickAntenna({
+        { dist = 30, mph = 40, plate = 'AAA111' },
+        { dist = 12, mph = 55, plate = 'BBB222' },
+        { dist = 18, mph = 71, plate = 'CCC333' },
+    })
+    assertEqual(picked.target, 55)
+    assertEqual(picked.fast, 71)
+    assertEqual(picked.plate, 'BBB222')
+    assertEqual(Radar.HoldFast(63, 58), 63)
 end)
 
 test('json round-trip and postal nearest lookup', function()
@@ -333,6 +357,101 @@ test('receipts are numbered and officer profile defaults to Jack Villa 923', fun
     assertEqual(receipt.number, 'RCP-000001')
     local second = Records.Receipt(store, citation, NOW + 1)
     assertEqual(second.number, 'RCP-000002')
+end)
+
+test('incident reports persist suspect victim complainant and charges', function()
+    local store = StoreLogic.Empty()
+    local saved = Records.Save(store, {
+        recordType = 'Incident report',
+        suspect = { name = 'Elena Ruiz', dob = '1994-11-03', id = 'E1234567', notes = 'Fled south' },
+        victim = { name = 'Priya Shah', dob = '2001-01-19', notes = 'Store clerk' },
+        complainant = { name = 'Marcus Hale', dob = '1988-04-12', notes = 'Witness' },
+        charges = { { name = 'Armed robbery', fine = 20000 } },
+        location = 'Innocence Blvd',
+        narrative = 'Follow-up investigation.',
+    }, Config.DefaultOfficer, NOW)
+    assertEqual(saved.subject, 'Elena Ruiz')
+    assertEqual(saved.suspect.name, 'Elena Ruiz')
+    assertEqual(saved.victim.name, 'Priya Shah')
+    assertEqual(saved.complainant.name, 'Marcus Hale')
+    assertEqual(saved.charges[1].name, 'Armed robbery')
+    assertEqual(saved.fine, 20000)
+    saved.victim.notes = 'Treated on scene'
+    saved.charges[#saved.charges + 1] = { name = 'Assault with a deadly weapon', fine = 10000 }
+    local updated = Records.Save(store, saved, Config.DefaultOfficer, NOW + 10)
+    assertEqual(updated.victim.notes, 'Treated on scene')
+    assertEqual(#updated.charges, 2)
+    assertEqual(updated.fine, 30000)
+    local found = Records.Filter(store, { query = 'Priya' })
+    assertEqual(#found, 1)
+end)
+
+test('arrest reports attach to and detach from incident reports', function()
+    local store = StoreLogic.Empty()
+    local incident = Records.Save(store, {
+        recordType = 'Incident report',
+        suspect = { name = 'Elena Ruiz' },
+        location = 'Grove St',
+    }, Config.DefaultOfficer, NOW)
+    local arrest = Records.Save(store, {
+        recordType = 'Arrest report',
+        subject = 'Elena Ruiz',
+        charges = { { name = 'Robbery', fine = 10000 } },
+    }, Config.DefaultOfficer, NOW)
+    local linked, arrestOut = Records.AttachArrest(store, incident.id, arrest.id)
+    assertTrue(linked ~= nil)
+    assertEqual(arrestOut.linkedIncidentId, incident.id)
+    assertEqual(incident.attachedArrestIds[1], arrest.id)
+    local second = Records.Save(store, {
+        recordType = 'Arrest report',
+        subject = 'Devon Clarke',
+        linkedIncidentId = incident.id,
+    }, Config.DefaultOfficer, NOW + 5)
+    incident = Records.Find(store, incident.id)
+    assertEqual(#incident.attachedArrestIds, 2)
+    assertEqual(second.linkedIncidentId, incident.id)
+    Records.DetachArrest(store, incident.id, arrest.id)
+    incident = Records.Find(store, incident.id)
+    arrest = Records.Find(store, arrest.id)
+    assertEqual(#incident.attachedArrestIds, 1)
+    assertTrue(arrest.linkedIncidentId == nil)
+    local other = Records.Save(store, { recordType = 'Incident report', subject = 'Marcus Hale' }, Config.DefaultOfficer, NOW + 8)
+    Records.LinkArrestToIncident(store, second.id, other.id)
+    incident = Records.Find(store, incident.id)
+    other = Records.Find(store, other.id)
+    second = Records.Find(store, second.id)
+    assertEqual(#incident.attachedArrestIds, 0)
+    assertEqual(other.attachedArrestIds[1], second.id)
+    assertEqual(second.linkedIncidentId, other.id)
+    local bad = Records.AttachArrest(store, incident.id, incident.id)
+    assertTrue(bad == nil)
+end)
+
+test('lookup auto-suggest ignores far historical plates', function()
+    assertTrue(not Lookup.AllowHistorySearch(''))
+    assertTrue(Lookup.AllowHistorySearch('63WGV211'))
+    assertTrue(Lookup.IsNearbyDistance(18, 25))
+    assertTrue(not Lookup.IsNearbyDistance(80, 25))
+    assertTrue(not Lookup.IsNearbyDistance(nil, 25))
+    local nearby = Lookup.NearbyVehicles({
+        { plate = '91XYZ777', distance = 18 },
+        { plate = '63WGV211', distance = 140 },
+        { plate = '46ABC123', distance = 12 },
+    })
+    assertEqual(#nearby, 2)
+    assertEqual(nearby[1].plate, '46ABC123')
+    local history = { { plate = '63WGV211', distance = 140 } }
+    local plate, source = Lookup.AutoSuggest(nearby, '', history)
+    assertEqual(plate, '46ABC123')
+    assertEqual(source, 'nearby')
+    plate, source = Lookup.AutoSuggest({}, '', history)
+    assertEqual(plate, '')
+    assertTrue(source == nil)
+    plate, source = Lookup.AutoSuggest(nearby, '91XYZ777', history)
+    assertEqual(plate, '91XYZ777')
+    assertEqual(source, 'lpr')
+    plate = Lookup.AutoSuggest({ { plate = '63WGV211', distance = 140 } }, '', history)
+    assertEqual(plate, '')
 end)
 
 test('vehicle paint maps to colour words, custom RGB uses nearest colour', function()
