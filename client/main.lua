@@ -446,8 +446,11 @@ CreateThread(function()
             end
         end
         local officer, incident = World.SyncCoreCall()
-        if officer and officer.availability and lastState.duty ~= officer.availability then
-            lastState.duty = officer.availability
+        if officer and officer.availability then
+            local dutyLabel = DelibMdt.Duty.ToLabel(officer.availability)
+            if lastState.duty ~= dutyLabel then
+                lastState.duty = dutyLabel
+            end
         end
         if incident and (not lastState.activeCall or lastState.activeCall.incidentId ~= incident.incidentId) then
             TriggerServerEvent('delib_mdt:server:setCall', {
@@ -485,7 +488,9 @@ CreateThread(function()
             interactHeld = holding
             Nui.Focus(interactHeld or card ~= nil or documents ~= nil)
         end
-        if IsControlPressed(0, 19) and IsControlJustPressed(0, 344) then
+        -- DELIB_Interactions disables Left Alt (control 19) every frame.
+        if (IsControlPressed(0, 19) or IsDisabledControlPressed(0, 19))
+            and (IsControlJustPressed(0, 344) or IsDisabledControlJustPressed(0, 344)) then
             TriggerEvent('delib_mdt:client:toggleExpanded')
         end
         if expanded then

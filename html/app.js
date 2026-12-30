@@ -23,7 +23,7 @@
     templates: [],
     safetyFlagNames: ['Armed', 'Violent', 'Flight Risk', 'Mental Health', 'Gang'],
     dutyStatuses: ['In Service', 'En Route', 'On Scene', 'Busy', 'Off Duty'],
-    backupTypes: ['Code 2', 'Code 3', 'EMS', 'Fire', 'Prisoner Transport'],
+    backupTypes: ['Code 2', 'Code 3', 'EMS', 'Tow', 'Fire', 'Prisoner Transport'],
     recentSearches: ['Elena Ruiz', '91XYZ777'],
     lprHistory: [],
     activeCall: null,
@@ -219,9 +219,22 @@
   }
 
   function dutyLabel(status) {
-    const value = String(status || 'In Service');
-    if (value === 'In Service' || value === 'Available') return 'AVAILABLE';
-    return value.toUpperCase();
+    const raw = String(status || 'In Service').trim();
+    const key = raw.toLowerCase().replace(/[_-]+/g, ' ').replace(/\s+/g, ' ');
+    const labels = {
+      available: 'AVAILABLE',
+      'in service': 'AVAILABLE',
+      enroute: 'EN ROUTE',
+      'en route': 'EN ROUTE',
+      on_scene: 'ON SCENE',
+      'on scene': 'ON SCENE',
+      busy: 'BUSY',
+      off_duty: 'OFF DUTY',
+      'off duty': 'OFF DUTY',
+    };
+    if (labels[key] || labels[key.replace(/ /g, '_')]) return labels[key] || labels[key.replace(/ /g, '_')];
+    if (raw === 'In Service' || raw === 'Available') return 'AVAILABLE';
+    return raw.toUpperCase();
   }
 
   function renderMonitor() {

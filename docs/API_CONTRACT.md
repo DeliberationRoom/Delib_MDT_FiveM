@@ -21,11 +21,11 @@ Runtime detection tries the configured name plus common casing variants:
 | Interactions | `Config.InteractionsResourceName`, `DELIB_Interactions`, `Delib_Interact_FiveM`, `delib_interactions`, `delib_interact_fivem` |
 | Notifications | `Config.NotificationsResourceName`, `DELIB_Notifications`, `Delib_Notifications_FiveM`, `delib_notifications`, `delib_notifications_fivem` |
 
-When Interactions is running, the MDT registers `Open Police Computer`, `Toggle Patrol Monitor`, and `Run Plate` vehicle actions plus `Check ID` and `Hand Paperwork` ped actions through `WorldInteractionApi` (`RegisterAction`).
+When Interactions is running, the MDT registers `Open Police Computer` and `Toggle Patrol Monitor` vehicle actions through `WorldInteractionApi` (`RegisterAction`). `Run Plate`, `Check ID`, and `Hand Paperwork` stay on the Interactions built-in wheel so those labels appear once.
 
 When Notifications is running, LPR hits and print confirmations go through the `Notify` export.
 
-When Core is running, the client reads `GetLocalOfficer`, `GetSyncedIncident`, and `GetSyncedNpcs`, and duty buttons call `RequestAvailability`.
+When Core is running, the client reads `GetLocalOfficer`, `GetSyncedIncident`, and `GetSyncedNpcs`. Duty buttons map MDT labels to Core snake_case availability (`available`, `enroute`, `on_scene`, `busy`) and `Off Duty` calls `RequestDuty(false)`. Backup / EMS / Tow buttons call Core `RequestBackup`.
 
 ## Config
 
@@ -101,6 +101,8 @@ When Core is running, the client reads `GetLocalOfficer`, `GetSyncedIncident`, a
 | `delib_mdt:client:handPaperwork` | Interactions → client | interaction ctx |
 | `delib_mdt:server:handPaperwork` | client → server | `{ name, handle }` |
 | `delib_mdt:server:rememberWorld` | client → server | `{ people, vehicles }` (duty-checked, sanitized, bounded) |
+| `delib_mdt:server:requestBackup` | client → server | backup kind (`Code 2`, `Code 3`, `EMS`, `Tow`, …); forwards to Core `RequestBackup` |
+| `delib_mdt:server:setDuty` | client → server | MDT status label; stored as a display label |
 
 ## Store schema
 

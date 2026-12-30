@@ -21,7 +21,7 @@ ensure DELIB_MDT
 
 Sit in an emergency vehicle.
 
-- **Compact Toughbook:** the same full MDT as the large workspace, scaled into the bottom-right corner. Hold `F11` to interact. `Alt+F11` expands it. The docked radar slides up above the bezel when radar is on.
+- **Compact Toughbook:** the same full MDT as the large workspace, scaled into the bottom-right corner. Hold `F11` to interact. `Alt+F11` expands it even while the interaction wheel has Left Alt disabled. The docked radar slides up above the bezel when radar is on.
 - **Full workspace:** `F11` closes the expanded MDT back to compact. Tabs: `F7` Dispatch, `F5` Lookup, `F6` Records, `F8` Map.
 - **LPR lock:** `L` holds the front plate after it leaves view.
 - **ID / documents card:** stays up until `\` (backslash) or Close. Driver documents cycle with `<` / `>` or Left/Right arrows.
