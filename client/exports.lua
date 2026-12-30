@@ -50,6 +50,11 @@ exports('OpenWorkspace', function()
     return true
 end)
 
+exports('RunPlate', function(plate)
+    TriggerEvent('delib_mdt:client:runPlate', plate)
+    return true
+end)
+
 exports('IsWorkspaceOpen', function()
     return workspaceOpen
 end)

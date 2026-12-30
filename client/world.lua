@@ -180,6 +180,35 @@ function World.ScanNearby()
     return people, vehicles
 end
 
+function World.ClosestVehicle(maxDist)
+    maxDist = maxDist or 8.0
+    local player = PlayerPedId()
+    local origin = GetEntityCoords(player)
+    local playerVeh = World.PlayerVehicle()
+    local best, bestDist = nil, maxDist
+    local handle, vehicle = FindFirstVehicle()
+    local ok = true
+    while ok do
+        if vehicle ~= playerVeh and DoesEntityExist(vehicle) then
+            local dist = #(GetEntityCoords(vehicle) - origin)
+            if dist < bestDist then
+                bestDist = dist
+                best = vehicle
+            end
+        end
+        ok, vehicle = FindNextVehicle(handle)
+    end
+    EndFindVehicle(handle)
+    return best
+end
+
+function World.PlateFromVehicle(vehicle)
+    if not vehicle or vehicle == 0 or not DoesEntityExist(vehicle) then
+        return ''
+    end
+    return Lookup.NormalizePlate(GetVehicleNumberPlateText(vehicle) or '')
+end
+
 function World.ClosestPed(maxDist)
     maxDist = maxDist or 3.0
     local player = PlayerPedId()

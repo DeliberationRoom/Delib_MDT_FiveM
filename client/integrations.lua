@@ -58,6 +58,21 @@ function Integrations.TryRegister()
             end,
         })
         exports[res]:RegisterAction({
+            id = 'DELIB_MDT.runplate',
+            label = 'Run Plate',
+            icon = 'dot',
+            targetTypes = { 'vehicle' },
+            requiresOnDuty = false,
+            distance = 6.0,
+            onSelect = function(ctx)
+                local plate = ctx and ctx.plate
+                if (not plate or plate == '') and ctx and ctx.entity then
+                    plate = DelibMdt.World.PlateFromVehicle(ctx.entity)
+                end
+                TriggerEvent('delib_mdt:client:runPlate', plate, ctx and ctx.entity)
+            end,
+        })
+        exports[res]:RegisterAction({
             id = 'DELIB_MDT.hand',
             label = 'Hand Paperwork',
             icon = 'dot',

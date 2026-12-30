@@ -14,6 +14,7 @@ local card = nil
 local documents = nil
 local docIndex = 1
 local lastState = {}
+local lastTab = 'dispatch'
 local location = { street = '', postal = '', describe = '', x = 0.0, y = 0.0 }
 
 RegisterCommand('delib_mdt_open', function()
@@ -153,10 +154,11 @@ local function setWorkspace(open, tab, expand)
     if workspaceOpen then
         World.ScanNearby()
         TriggerServerEvent('delib_mdt:server:ready')
+        lastTab = tab or lastTab or 'dispatch'
         if expanded then
-            Nui.Send({ action = 'open', tab = tab or 'dispatch', state = lastState, expanded = true })
+            Nui.Send({ action = 'open', tab = lastTab, state = lastState, expanded = true })
         else
-            Nui.Send({ action = 'compact', tab = tab or 'dispatch', state = lastState })
+            Nui.Send({ action = 'compact', tab = lastTab, state = lastState })
         end
     else
         expanded = false
@@ -169,7 +171,16 @@ local function setWorkspace(open, tab, expand)
 end
 
 RegisterNetEvent('delib_mdt:client:openWorkspace', function()
-    setWorkspace(true, 'dispatch', true)
+    if workspaceOpen then
+        -- Keep the current tab. Interactions may call OpenWorkspace after Run Plate.
+        if expanded then
+            Nui.Send({ action = 'tab', tab = lastTab or 'lookup' })
+        else
+            Nui.Send({ action = 'compact', tab = lastTab or 'lookup', state = lastState })
+        end
+        return
+    end
+    setWorkspace(true, lastTab or 'dispatch', true)
 end)
 
 RegisterNetEvent('delib_mdt:client:closeWorkspace', function()
@@ -205,10 +216,11 @@ RegisterNetEvent('delib_mdt:client:toggleWorkspace', function()
 end)
 
 RegisterNetEvent('delib_mdt:client:openTab', function(tab)
+    lastTab = tab or lastTab
     if not expanded then
-        setWorkspace(true, tab, true)
+        setWorkspace(true, lastTab, true)
     else
-        Nui.Send({ action = 'tab', tab = tab })
+        Nui.Send({ action = 'tab', tab = lastTab })
     end
 end)
 
@@ -315,8 +327,88 @@ RegisterNetEvent('delib_mdt:client:checkId', function(ctx)
     end
 end)
 
-RegisterNetEvent('delib_mdt:client:handPaperwork', function()
-    Notify.Send('MDT', 'Paperwork handed over.', 'success')
+local function resolveRunPlate(plate, vehicle)
+    local vehiclePlate = ''
+    if type(plate) == 'table' then
+        vehicle = plate.entity or plate.vehicle or vehicle
+        plate = plate.plate
+    end
+    if vehicle and vehicle ~= 0 then
+        vehiclePlate = World.PlateFromVehicle(vehicle)
+        if vehiclePlate ~= '' then
+            local info = World.DescribeVehicle(vehicle)
+            if info then
+                TriggerServerEvent('delib_mdt:server:rememberWorld', { vehicles = { info } })
+            end
+        end
+    end
+    local nearby = World.ClosestVehicle(8.0)
+    local nearbyPlate = nearby and World.PlateFromVehicle(nearby) or ''
+    local lprPlate = LprClient.LivePlate and LprClient.LivePlate() or ''
+    return DelibMdt.RunPlate.ResolvePlate(plate, vehiclePlate, nearbyPlate, lprPlate)
+end
+
+local function focusLookup(plate)
+    lastTab = 'lookup'
+    if not canUseWorkspace() then
+        return false
+    end
+    if not workspaceOpen then
+        workspaceOpen = true
+        expanded = false
+        DelibMdt.SetWorkspaceOpen(false)
+        Nui.Send({ action = 'compact', tab = 'lookup', state = lastState })
+    else
+        Nui.Send({ action = 'tab', tab = 'lookup' })
+    end
+    Nui.Send({ action = 'runPlatePending', plate = plate })
+    pushHud()
+    return true
+end
+
+RegisterNetEvent('delib_mdt:client:runPlate', function(plate, vehicle)
+    local resolved = resolveRunPlate(plate, vehicle)
+    if resolved == '' then
+        Notify.Send('MDT', 'No plate to run. Target a vehicle or pass a plate.', 'warning')
+        return
+    end
+    local inVehicle = canUseWorkspace()
+    if inVehicle then
+        focusLookup(resolved)
+    end
+    TriggerServerEvent('delib_mdt:server:runPlate', resolved, inVehicle)
+end)
+
+RegisterNetEvent('delib_mdt:client:runPlateResult', function(result, inVehicle)
+    result = result or {}
+    if inVehicle then
+        lastTab = 'lookup'
+        Nui.Send({ action = 'runPlate', plate = result.plate, result = result })
+        Notify.Send('MDT', result.status or ('Plate ' .. tostring(result.plate or '')), (#(result.alerts or {}) > 0) and 'warning' or 'success', 5000)
+        return
+    end
+    Notify.Send('PLATE CHECK', result.status or 'No record returned.', (#(result.alerts or {}) > 0) and 'warning' or 'info', 6500)
+end)
+
+RegisterNetEvent('delib_mdt:client:handPaperwork', function(ctx)
+    local entity = ctx and (ctx.entity or ctx.ped)
+    if not entity or entity == 0 then
+        entity = World.ClosestPed(4.0)
+    end
+    local person = entity and World.DescribePed(entity) or nil
+    TriggerServerEvent('delib_mdt:server:handPaperwork', {
+        name = person and person.name or (ctx and ctx.name) or '',
+        handle = entity or 0,
+    })
+end)
+
+RegisterNetEvent('delib_mdt:client:handPaperworkResult', function(payload)
+    payload = payload or {}
+    if payload.ok then
+        Notify.Send('MDT', payload.message or 'Paperwork handed over.', 'success', 5000)
+    else
+        Notify.Send('MDT', payload.message or 'Create or print a citation or warning in the MDT first.', 'warning', 5500)
+    end
 end)
 
 RegisterNetEvent('delib_mdt:client:runSeed', function()

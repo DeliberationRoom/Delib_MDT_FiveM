@@ -8,6 +8,11 @@ Constants.NarrativeLimit = 10000
 Constants.TowLogMax = 500
 Constants.LprHistoryCap = 20
 Constants.RecentSearchCap = 8
+Constants.RememberBatchMax = 48
+Constants.RegistryPeopleMax = 400
+Constants.RegistryVehiclesMax = 400
+Constants.NameMaxLen = 64
+Constants.PlateMaxLen = 8
 
 Constants.RecordTypes = {
     Incident = 'Incident report',

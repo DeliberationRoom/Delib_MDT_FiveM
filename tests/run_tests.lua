@@ -22,6 +22,7 @@ loadRoot('shared/lookup.lua')
 loadRoot('shared/vehicle_colors.lua')
 loadRoot('shared/world_cache.lua')
 loadRoot('shared/lpr.lua')
+loadRoot('shared/runplate.lua')
 loadRoot('shared/radar.lua')
 loadRoot('shared/documents.lua')
 loadRoot('shared/idcard.lua')
@@ -30,6 +31,7 @@ loadRoot('shared/cases.lua')
 loadRoot('shared/drafts.lua')
 loadRoot('shared/court.lua')
 loadRoot('shared/registry.lua')
+loadRoot('shared/remember.lua')
 loadRoot('shared/postals.lua')
 loadRoot('shared/handover.lua')
 loadRoot('shared/store.lua')
@@ -80,6 +82,8 @@ local Registry = DelibMdt.Registry
 local Postals = DelibMdt.Postals
 local StoreLogic = DelibMdt.StoreLogic
 local Handover = DelibMdt.Handover
+local RunPlate = DelibMdt.RunPlate
+local Remember = DelibMdt.Remember
 
 test('incident numbers use LSPD year and four-digit sequence', function()
     local store = StoreLogic.Empty()
@@ -476,6 +480,102 @@ test('world cache evicts oldest entries and prunes dead handles', function()
     assertEqual(cache:Get('b'), nil)
     assertEqual(cache:Get('c'), 3)
     assertEqual(cache:Count(), 1)
+end)
+
+test('RunPlate resolves omitted plates and formats real lookup status', function()
+    local plate, source = RunPlate.ResolvePlate('', '91xyz777', '46ABC123', '22HOT001')
+    assertEqual(plate, '91XYZ777')
+    assertEqual(source, 'vehicle')
+    plate, source = RunPlate.ResolvePlate(nil, '', '46ABC123', '22HOT001')
+    assertEqual(plate, '46ABC123')
+    assertEqual(source, 'nearby')
+    plate, source = RunPlate.ResolvePlate('', '', '', '')
+    assertEqual(plate, '')
+    assertTrue(source == nil)
+    assertEqual(RunPlate.DisplayMode(true), 'lookup')
+    assertEqual(RunPlate.DisplayMode(false), 'toast')
+    local store = StoreLogic.Empty()
+    Registry.SeedDemo(store)
+    StoreLogic.ToggleHotlist(store, '91XYZ777')
+    local result = RunPlate.BuildResult(store, '91xyz777', Registry, StoreLogic)
+    assertEqual(result.plate, '91XYZ777')
+    assertEqual(result.vehicle.owner, 'Elena Ruiz')
+    assertTrue(result.vehicle.stolen)
+    local flags = table.concat(result.alerts, ',')
+    assertTrue(flags:find('STOLEN', 1, true) ~= nil)
+    assertTrue(flags:find('WANTED', 1, true) ~= nil)
+    assertTrue(result.status:find('Elena Ruiz', 1, true) ~= nil)
+    assertTrue(result.status:find('STOLEN', 1, true) ~= nil)
+    assertTrue(result.status:find('Armed robbery', 1, true) ~= nil)
+end)
+
+test('handPaperwork prefers printed citation or warning then draft', function()
+    local store = StoreLogic.Empty()
+    local officer = Config.DefaultOfficer
+    local citation = Records.Save(store, { recordType = 'Citation', subject = 'Marcus Hale', fine = 150 }, officer, NOW)
+    local warning = Records.Save(store, { recordType = 'Warning', subject = 'Elena Ruiz' }, officer, NOW + 10)
+    warning.printed = true
+    warning.printedAt = Records.Stamp(NOW + 11)
+    local ready, kind = Handover.LatestReady(store, officer, nil, 'Elena Ruiz')
+    assertEqual(kind, 'printed')
+    assertEqual(ready.recordNumber, warning.recordNumber)
+    Handover.MarkHandedOver(ready, { name = 'Elena Ruiz', handle = 44 }, NOW + 20)
+    assertTrue(ready.handedOver)
+    assertEqual(ready.handedTo.name, 'Elena Ruiz')
+    assertEqual(ready.handedTo.handle, 44)
+    ready, kind = Handover.LatestReady(store, officer, nil, 'Marcus Hale')
+    assertEqual(kind, 'issued')
+    assertEqual(ready.recordNumber, citation.recordNumber)
+    citation.handedOver = true
+    local draft = { record = { recordType = 'Citation', subject = 'Priya Shah' } }
+    ready, kind = Handover.LatestReady(store, officer, draft, 'Priya Shah')
+    assertEqual(kind, 'draft')
+    assertEqual(ready.subject, 'Priya Shah')
+    ready, kind = Handover.LatestReady(store, officer, nil, 'Nobody')
+    assertTrue(ready == nil)
+    assertTrue(kind == nil)
+end)
+
+test('rememberWorld sanitizes fields, caps batches, and bounds registry growth', function()
+    assertTrue(Remember.OfficerAllowed(false, false))
+    assertTrue(Remember.OfficerAllowed(true, true))
+    assertTrue(not Remember.OfficerAllowed(true, false))
+    assertEqual(Remember.SanitizePlate(' 91-xyz 777!! '), '91XYZ777')
+    assertTrue(Remember.SanitizePlate('!') == nil)
+    assertEqual(Remember.SanitizeName('  Elena Ruiz  '), 'Elena Ruiz')
+    assertTrue(Remember.SanitizeName('@@@') == nil)
+    local store = StoreLogic.Empty()
+    local payload = { people = {}, vehicles = {} }
+    for i = 1, 60 do
+        payload.people[i] = { name = 'Person ' .. i, dob = '1990-01-01' }
+        payload.vehicles[i] = { plate = string.format('AA%04d', i), owner = 'Person ' .. i, model = 'asea' }
+    end
+    payload.people[1] = { name = '<script>', plate = 'NOPE' }
+    payload.vehicles[2] = { plate = '***', owner = 'Nobody' }
+    local applied = Remember.Apply(store, payload, NOW)
+    assertTrue(applied.people <= (Config.RememberBatchMax or 48))
+    assertTrue(applied.vehicles <= (Config.RememberBatchMax or 48))
+    local peopleCount, vehicleCount = 0, 0
+    for _ in pairs(store.registryPeople) do peopleCount = peopleCount + 1 end
+    for _ in pairs(store.registryVehicles) do vehicleCount = vehicleCount + 1 end
+    -- Vehicle owners are remembered too, so people can exceed the people batch.
+    assertTrue(peopleCount <= ((Config.RememberBatchMax or 48) * 2))
+    assertTrue(vehicleCount <= (Config.RememberBatchMax or 48))
+    Config.RegistryPeopleMax = 5
+    Config.RegistryVehiclesMax = 5
+    for i = 1, 12 do
+        Remember.Apply(store, {
+            people = { { name = 'Cap Person ' .. i } },
+            vehicles = { { plate = string.format('CP%04d', i), owner = 'Cap Person ' .. i } },
+        }, NOW + i)
+    end
+    peopleCount, vehicleCount = 0, 0
+    for _ in pairs(store.registryPeople) do peopleCount = peopleCount + 1 end
+    for _ in pairs(store.registryVehicles) do vehicleCount = vehicleCount + 1 end
+    assertTrue(peopleCount <= 5, 'people registry grew past cap: ' .. peopleCount)
+    assertTrue(vehicleCount <= 5, 'vehicle registry grew past cap: ' .. vehicleCount)
+    Config.RegistryPeopleMax = 400
+    Config.RegistryVehiclesMax = 400
 end)
 
 print(('\n%d passed, %d failed'):format(passed, failed))

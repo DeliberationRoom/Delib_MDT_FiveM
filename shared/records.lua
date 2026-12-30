@@ -116,6 +116,8 @@ function Records.Normalize(record)
     record.evidence = record.evidence or {}
     record.charges = record.charges or {}
     record.voided = record.voided == true
+    record.printed = record.printed == true
+    record.handedOver = record.handedOver == true
     if Records.IsIncident(record) then
         record.suspect = Records.NormalizeParty(record.suspect or record.subject)
         record.victim = Records.NormalizeParty(record.victim)
@@ -206,6 +208,11 @@ function Records.Update(store, record, now)
     record.officer = record.officer or existing.officer
     record.courtOutcome = record.courtOutcome or existing.courtOutcome
     record.courtReviewedAt = record.courtReviewedAt or existing.courtReviewedAt
+    record.printed = record.printed or existing.printed
+    record.printedAt = record.printedAt or existing.printedAt
+    record.handedOver = record.handedOver or existing.handedOver
+    record.handedAt = record.handedAt or existing.handedAt
+    record.handedTo = record.handedTo or existing.handedTo
     record.evidence = record.evidence or existing.evidence or {}
     if not hadAttached and Records.IsIncident(existing) then
         record.attachedArrestIds = Records.NormalizeIdList(existing.attachedArrestIds)

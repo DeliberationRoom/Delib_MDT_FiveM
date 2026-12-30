@@ -50,6 +50,9 @@ Config.PrintSounds = true
 Config.RequireEmergencyVehicle = true
 Config.DraftAutosaveMs = 5000
 Config.HandoverLifetimeSec = 600
+Config.RememberBatchMax = 48
+Config.RegistryPeopleMax = 400
+Config.RegistryVehiclesMax = 400
 
 Config.LprAlerts = {
     Stolen = true,
