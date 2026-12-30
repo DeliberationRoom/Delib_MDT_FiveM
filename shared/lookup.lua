@@ -212,6 +212,60 @@ function Lookup.MatchPlates(vehicles, query)
     return result
 end
 
+function Lookup.NearbyLimit()
+    return (Config and tonumber(Config.LookupNearbyRange)) or 25.0
+end
+
+function Lookup.IsNearbyDistance(distance, limit)
+    local dist = tonumber(distance)
+    if not dist then
+        return false
+    end
+    return dist <= (tonumber(limit) or Lookup.NearbyLimit())
+end
+
+function Lookup.AllowHistorySearch(query)
+    return Lookup.NormalizeSpaces(query) ~= ''
+end
+
+function Lookup.NearbyVehicles(vehicles, limit)
+    local out = {}
+    limit = tonumber(limit) or Lookup.NearbyLimit()
+    if type(vehicles) ~= 'table' then
+        return out
+    end
+    for i = 1, #vehicles do
+        local vehicle = vehicles[i]
+        if vehicle and Lookup.NormalizePlate(vehicle.plate) ~= '' and Lookup.IsNearbyDistance(vehicle.distance, limit) then
+            out[#out + 1] = vehicle
+        end
+    end
+    table.sort(out, function(a, b)
+        return (tonumber(a.distance) or 9999) < (tonumber(b.distance) or 9999)
+    end)
+    return out
+end
+
+-- Auto-suggest / quick-fill uses only a live LPR hit or a currently nearby vehicle.
+-- Historical registry plates are ignored even if they were scanned earlier.
+function Lookup.AutoSuggest(nearbyVehicles, lprPlate, _historyVehicles)
+    local nearby = Lookup.NearbyVehicles(nearbyVehicles)
+    local live = Lookup.NormalizePlate(lprPlate)
+    if live ~= '' then
+        for i = 1, #nearby do
+            if Lookup.NormalizePlate(nearby[i].plate) == live then
+                return live, 'lpr', nearby[i]
+            end
+        end
+        -- Live LPR is treated as currently nearby even if distance was omitted.
+        return live, 'lpr', { plate = live, source = 'lpr' }
+    end
+    if nearby[1] then
+        return Lookup.NormalizePlate(nearby[1].plate), 'nearby', nearby[1]
+    end
+    return '', nil, nil
+end
+
 function Lookup.AddRecent(list, query, cap)
     list = list or {}
     cap = cap or 8

@@ -2,10 +2,13 @@ DelibMdt = DelibMdt or {}
 
 local World = DelibMdt.World
 local LprClient = DelibMdt.LprClient
+local RadarClient = DelibMdt.RadarClient
 local Nui = DelibMdt.Nui
 local Notify = DelibMdt.Notify
 
 local workspaceOpen = false
+local expanded = false
+local interactHeld = false
 local monitorUserHidden = false
 local card = nil
 local documents = nil
@@ -17,6 +20,46 @@ RegisterCommand('delib_mdt_open', function()
     TriggerEvent('delib_mdt:client:toggleWorkspace')
 end, false)
 RegisterKeyMapping('delib_mdt_open', 'Open DELIB MDT workspace', 'keyboard', Config.OpenKey or 'F11')
+
+RegisterCommand('delib_mdt_expand', function()
+    TriggerEvent('delib_mdt:client:toggleExpanded')
+end, false)
+RegisterKeyMapping('delib_mdt_expand', 'Expand DELIB MDT', 'keyboard', '')
+
+RegisterCommand('delib_mdt_lpr_toggle', function()
+    LprClient.ToggleBoth()
+end, false)
+
+RegisterCommand('+delib_mdt_interact', function()
+    if expanded then
+        return
+    end
+    interactHeld = true
+    Nui.Focus(true)
+end, false)
+RegisterCommand('-delib_mdt_interact', function()
+    interactHeld = false
+    if not expanded and not card and not documents then
+        Nui.Focus(false)
+    end
+end, false)
+RegisterKeyMapping('+delib_mdt_interact', 'Hold to interact with compact MDT', 'keyboard', Config.OpenKey or 'F11')
+RegisterKeyMapping('delib_mdt_lpr_toggle', 'Toggle MDT plate readers', 'keyboard', Config.LprToggleKey or 'F16')
+
+RegisterCommand('delib_mdt_radar', function()
+    RadarClient.Toggle()
+end, false)
+RegisterKeyMapping('delib_mdt_radar', 'Toggle MDT radar', 'keyboard', Config.RadarToggleKey or 'F19')
+
+RegisterCommand('delib_mdt_radar_lock', function()
+    RadarClient.ToggleLock()
+end, false)
+RegisterKeyMapping('delib_mdt_radar_lock', 'Lock MDT radar reading', 'keyboard', Config.RadarLockKey or 'F21')
+
+RegisterCommand('delib_mdt_radar_reset', function()
+    RadarClient.Reset()
+end, false)
+RegisterKeyMapping('delib_mdt_radar_reset', 'Reset MDT radar peaks', 'keyboard', Config.RadarResetKey or 'F23')
 
 RegisterCommand('delib_mdt_tab_overview', function()
     TriggerEvent('delib_mdt:client:openTab', 'overview')
@@ -65,11 +108,13 @@ end
 
 local function pushHud()
     local lpr = LprClient.State()
+    local inVehicle = canUseWorkspace()
     Nui.Send({
         action = 'hud',
-        workspaceOpen = workspaceOpen,
-        monitorVisible = DelibMdt.MonitorVisible() and canUseWorkspace() and not workspaceOpen and not monitorUserHidden,
-        inVehicle = canUseWorkspace(),
+        workspaceOpen = workspaceOpen or (DelibMdt.MonitorVisible() and inVehicle and not monitorUserHidden),
+        expanded = expanded,
+        monitorVisible = DelibMdt.MonitorVisible() and inVehicle and not monitorUserHidden,
+        inVehicle = inVehicle,
         location = location,
         lpr = {
             front = LprClient.FrontDisplay(),
@@ -83,6 +128,7 @@ local function pushHud()
             frontVehicle = lpr.frontVehicle,
             rearVehicle = lpr.rearVehicle,
         },
+        radar = RadarClient.Hud(inVehicle, expanded),
         duty = lastState.duty,
         activeCall = lastState.activeCall,
         newCall = lastState.newCall,
@@ -95,19 +141,25 @@ local function pushHud()
     })
 end
 
-local function setWorkspace(open, tab)
+local function setWorkspace(open, tab, expand)
     if open and not canUseWorkspace() then
         Notify.Send('MDT', 'Sit in an emergency vehicle to open the MDT.', 'warning')
         return
     end
     workspaceOpen = open and true or false
-    DelibMdt.SetWorkspaceOpen(workspaceOpen)
-    Nui.Focus(workspaceOpen or card ~= nil or documents ~= nil)
+    expanded = workspaceOpen and (expand ~= false)
+    DelibMdt.SetWorkspaceOpen(expanded)
+    Nui.Focus(expanded or interactHeld or card ~= nil or documents ~= nil)
     if workspaceOpen then
         World.ScanNearby()
         TriggerServerEvent('delib_mdt:server:ready')
-        Nui.Send({ action = 'open', tab = tab or 'overview', state = lastState })
+        if expanded then
+            Nui.Send({ action = 'open', tab = tab or 'dispatch', state = lastState, expanded = true })
+        else
+            Nui.Send({ action = 'compact', tab = tab or 'dispatch', state = lastState })
+        end
     else
+        expanded = false
         Nui.Send({ action = 'close' })
         if not card and not documents then
             Nui.Focus(false)
@@ -117,20 +169,44 @@ local function setWorkspace(open, tab)
 end
 
 RegisterNetEvent('delib_mdt:client:openWorkspace', function()
-    setWorkspace(true, 'overview')
+    setWorkspace(true, 'dispatch', true)
 end)
 
 RegisterNetEvent('delib_mdt:client:closeWorkspace', function()
+    if expanded then
+        setWorkspace(true, 'dispatch', false)
+        return
+    end
     setWorkspace(false)
 end)
 
+RegisterNetEvent('delib_mdt:client:collapseWorkspace', function()
+    setWorkspace(true, 'dispatch', false)
+end)
+
+RegisterNetEvent('delib_mdt:client:expandWorkspace', function()
+    setWorkspace(true, 'dispatch', true)
+end)
+
+RegisterNetEvent('delib_mdt:client:toggleExpanded', function()
+    if expanded then
+        setWorkspace(true, 'dispatch', false)
+    else
+        setWorkspace(true, 'dispatch', true)
+    end
+end)
+
 RegisterNetEvent('delib_mdt:client:toggleWorkspace', function()
-    setWorkspace(not workspaceOpen)
+    if expanded then
+        setWorkspace(true, 'dispatch', false)
+    else
+        setWorkspace(true, 'dispatch', true)
+    end
 end)
 
 RegisterNetEvent('delib_mdt:client:openTab', function(tab)
-    if not workspaceOpen then
-        setWorkspace(true, tab)
+    if not expanded then
+        setWorkspace(true, tab, true)
     else
         Nui.Send({ action = 'tab', tab = tab })
     end
@@ -267,6 +343,7 @@ CreateThread(function()
     while true do
         local now = GetGameTimer()
         LprClient.Tick(now)
+        RadarClient.Tick(now)
         local street, coords = World.StreetAndPostal()
         if coords then
             location.x, location.y = coords.x, coords.y
@@ -310,7 +387,16 @@ end)
 
 CreateThread(function()
     while true do
-        if workspaceOpen then
+        -- Hold F11 (control 344) to interact with the compact Toughbook.
+        local holding = IsControlPressed(0, 344) or IsDisabledControlPressed(0, 344)
+        if holding ~= interactHeld and not expanded then
+            interactHeld = holding
+            Nui.Focus(interactHeld or card ~= nil or documents ~= nil)
+        end
+        if IsControlPressed(0, 19) and IsControlJustPressed(0, 344) then
+            TriggerEvent('delib_mdt:client:toggleExpanded')
+        end
+        if expanded then
             DisableControlAction(0, 1, true)
             DisableControlAction(0, 2, true)
             DisableControlAction(0, 24, true)
@@ -318,7 +404,7 @@ CreateThread(function()
             DisableControlAction(0, 199, true)
             DisableControlAction(0, 200, true)
             if IsDisabledControlJustPressed(0, 200) or IsControlJustPressed(0, 322) then
-                setWorkspace(false)
+                setWorkspace(true, 'dispatch', false)
             end
         end
         Wait(0)
