@@ -244,6 +244,8 @@
     $('radar-rear-fast').textContent = radar.rearFastText || '---';
     $('radar-patrol').textContent = radar.patrol || 0;
     $('radar-limit').textContent = radar.limit || 35;
+    if ($('radar-front-limit')) $('radar-front-limit').textContent = radar.limit || 35;
+    if ($('radar-rear-limit')) $('radar-rear-limit').textContent = radar.limit || 35;
     $('rail-officer').textContent = (state.officer.department || 'LSPD') + ' | UNIT ' + (state.officer.unit || '923');
     $('top-officer-name').textContent = (state.officer.name || 'Jack Villa') + ' · ' + (state.officer.badge || '923');
     $('top-duty').textContent = dutyLabel(state.duty);
@@ -1207,13 +1209,25 @@
 
   window.addEventListener('message', (event) => {
     const data = event.data || {};
-    if (data.action === 'open') { hud.workspaceOpen = true; hud.expanded = data.expanded !== false; if (data.state) Object.assign(state, data.state); setTab(data.tab || 'dispatch'); }
+    if (data.action === 'open') { hud.workspaceOpen = true; hud.expanded = data.expanded !== false; if (data.state) Object.assign(state, data.state); setTab(data.tab || state.tab || 'dispatch'); }
     if (data.action === 'close') { hud.workspaceOpen = false; hud.expanded = false; hud.monitorVisible = false; render(); }
-    if (data.action === 'compact') { hud.workspaceOpen = true; hud.expanded = false; hud.monitorVisible = true; render(); }
+    if (data.action === 'compact') { hud.workspaceOpen = true; hud.expanded = false; hud.monitorVisible = true; if (data.state) Object.assign(state, data.state); if (data.tab) setTab(data.tab); else render(); }
     if (data.action === 'tab') setTab(data.tab);
     if (data.action === 'state') { Object.assign(state, data.state || {}); render(); }
     if (data.action === 'hud') { Object.assign(hud, data); if (data.officer) state.officer = data.officer; if (data.duty) state.duty = data.duty; if (data.activeCall !== undefined) state.activeCall = data.activeCall; render(); }
     if (data.action === 'searchResult') { lookup = data.result || lookup; renderLookup(); }
+    if (data.action === 'runPlatePending') {
+      if ($('lookup-q')) $('lookup-q').value = data.plate || '';
+      state.mode = 'plates';
+      setTab('lookup');
+    }
+    if (data.action === 'runPlate') {
+      if ($('lookup-q')) $('lookup-q').value = data.plate || '';
+      state.mode = 'plates';
+      lookup = data.result || lookup;
+      setTab('lookup');
+      renderLookup();
+    }
     if (data.action === 'recordSaved') { editor = null; render(); }
     if (data.action === 'printed') {
       playPrint();

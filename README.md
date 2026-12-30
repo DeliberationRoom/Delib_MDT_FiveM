@@ -66,7 +66,7 @@ lua5.4 tests/run_tests.lua
 node --check html/app.js
 ```
 
-Open `html/index.html?preview=dispatch` (or `compact`, `lookup`, `records`, `incident`, `map`, `id`, `docs`) in a browser to preview the NUI.
+Open `html/index.html?preview=dispatch` (or `compact`, `radar`, `lookup`, `records`, `incident`, `map`, `id`, `docs`) in a browser to preview the NUI.
 
 ## Credits
 

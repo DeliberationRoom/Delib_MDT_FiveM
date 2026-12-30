@@ -70,6 +70,82 @@ function Handover.Register(pending, item, now)
     return nextPending
 end
 
+function Handover.IsPaperwork(recordType)
+    return recordType == 'Citation' or recordType == 'Warning'
+end
+
+function Handover.OfficerMatches(record, officer)
+    if type(record) ~= 'table' then
+        return false
+    end
+    if not officer then
+        return true
+    end
+    local recOfficer = record.officer or {}
+    if officer.badge and recOfficer.badge and tostring(recOfficer.badge) == tostring(officer.badge) then
+        return true
+    end
+    if officer.name and recOfficer.name and recOfficer.name:lower() == tostring(officer.name):lower() then
+        return true
+    end
+    return officer.badge == nil and officer.name == nil
+end
+
+local function recipientMatch(record, recipientName)
+    if not recipientName or recipientName == '' then
+        return true
+    end
+    local subject = tostring(record.subject or '')
+    return subject ~= '' and subject:lower() == recipientName:lower()
+end
+
+function Handover.LatestReady(store, officer, draft, recipientName)
+    store = store or {}
+    local printedMatch, printedAny, issuedMatch, issuedAny = nil, nil, nil, nil
+    local records = store.records or {}
+    for i = #records, 1, -1 do
+        local record = records[i]
+        if record and not record.voided and Handover.IsPaperwork(record.recordType) and not record.handedOver and Handover.OfficerMatches(record, officer) then
+            if record.printed then
+                printedAny = printedAny or record
+                if not printedMatch and recipientMatch(record, recipientName) then
+                    printedMatch = record
+                end
+            else
+                issuedAny = issuedAny or record
+                if not issuedMatch and recipientMatch(record, recipientName) then
+                    issuedMatch = record
+                end
+            end
+        end
+    end
+    if printedMatch or printedAny then
+        return printedMatch or printedAny, 'printed'
+    end
+    if issuedMatch or issuedAny then
+        return issuedMatch or issuedAny, 'issued'
+    end
+    local draftRecord = draft and draft.record
+    if draftRecord and Handover.IsPaperwork(draftRecord.recordType) then
+        return draftRecord, 'draft'
+    end
+    return nil, nil
+end
+
+function Handover.MarkHandedOver(record, recipient, now)
+    if type(record) ~= 'table' then
+        return nil
+    end
+    recipient = recipient or {}
+    record.handedOver = true
+    record.handedAt = os.date('%Y-%m-%d %H:%M:%S', now or os.time())
+    record.handedTo = {
+        name = recipient.name or record.subject or '',
+        handle = recipient.handle or recipient.ped or 0,
+    }
+    return record
+end
+
 function Handover.Find(pending, handle, name, now)
     now = now or os.time()
     pending = pending or {}

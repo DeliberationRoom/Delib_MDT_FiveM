@@ -15,6 +15,9 @@ local IdCard = DelibMdt.IdCard
 local Postals = DelibMdt.Postals
 local Handover = DelibMdt.Handover
 local Constants = DelibMdt.Constants
+local Remember = DelibMdt.Remember
+local RunPlate = DelibMdt.RunPlate
+local Resources = DelibMdt.Resources
 
 local sessions = {}
 
@@ -133,24 +136,116 @@ RegisterNetEvent('delib_mdt:server:ready', function()
     push(src)
 end)
 
-RegisterNetEvent('delib_mdt:server:rememberWorld', function(payload)
-    local store = Store.Data()
-    payload = payload or {}
-    for i = 1, #(payload.people or {}) do
-        Registry.RememberPerson(store, payload.people[i])
+local function coreOfficerOnDuty(src)
+    local core = Resources.Core()
+    if not core then
+        return true, false
     end
-    for i = 1, #(payload.vehicles or {}) do
-        local vehicle = payload.vehicles[i]
-        if vehicle and vehicle.ownerLicense == nil and vehicle.owner then
-            local owner = Registry.GetPerson(store, vehicle.owner)
-            if owner then
-                vehicle.ownerLicense = owner.license
-                vehicle.ownerWanted = owner.wanted
-            end
+    local onDuty = false
+    local ok, result = pcall(function()
+        return exports[core]:IsOfficerOnDuty(src)
+    end)
+    if ok then
+        if type(result) == 'table' then
+            onDuty = result.data == true or result.ok == true and result.data ~= false
+        else
+            onDuty = result == true
         end
-        Registry.RememberVehicle(store, vehicle)
+    else
+        local okOfficer, officer = pcall(function()
+            return exports[core]:GetOfficerBySource(src)
+        end)
+        if okOfficer and type(officer) == 'table' then
+            local snap = officer.data or officer
+            onDuty = snap.onDuty == true
+        end
+    end
+    return Remember.OfficerAllowed(true, onDuty), true
+end
+
+RegisterNetEvent('delib_mdt:server:rememberWorld', function(payload)
+    local src = source
+    local allowed = coreOfficerOnDuty(src)
+    if not allowed then
+        return
+    end
+    local store = Store.Data()
+    Remember.Apply(store, payload or {}, os.time())
+    Store.MarkDirty()
+end)
+
+RegisterNetEvent('delib_mdt:server:runPlate', function(plate, inVehicle)
+    local src = source
+    plate = RunPlate.Normalize(plate)
+    if plate == '' then
+        TriggerClientEvent('delib_mdt:client:toast', src, 'MDT', 'No plate to run.', 'warning')
+        return
+    end
+    local store = Store.Data()
+    local result = RunPlate.BuildResult(store, plate, Registry, StoreLogic)
+    if not result then
+        TriggerClientEvent('delib_mdt:client:toast', src, 'MDT', 'Plate lookup failed.', 'error')
+        return
+    end
+    result = decorateSearchResult(store, result)
+    result.plate = plate
+    result.status = RunPlate.FormatStatus(result.vehicles[1] or result.vehicle, (result.vehicles[1] or {}).alerts or result.alerts)
+    result.alerts = (result.vehicles[1] and result.vehicles[1].alerts) or result.alerts or {}
+    local key = Store.PlayerKey(src)
+    store.recentSearches[key] = Lookup.AddRecent(store.recentSearches[key], plate, Constants.RecentSearchCap)
+    Store.MarkDirty()
+    TriggerClientEvent('delib_mdt:client:runPlateResult', src, result, inVehicle and true or false)
+    TriggerClientEvent('delib_mdt:client:searchResult', src, result)
+    push(src)
+end)
+
+RegisterNetEvent('delib_mdt:server:handPaperwork', function(recipient)
+    local src = source
+    recipient = recipient or {}
+    local store = Store.Data()
+    local officer = Store.Officer(src)
+    local draft = Drafts.Load(store, Store.PlayerKey(src))
+    local record, sourceKind = Handover.LatestReady(store, officer, draft, recipient.name)
+    if not record then
+        TriggerClientEvent('delib_mdt:client:handPaperworkResult', src, {
+            ok = false,
+            message = 'Create or print a citation or warning in the MDT first.',
+        })
+        return
+    end
+    if sourceKind == 'draft' then
+        if (not record.subject or record.subject == '') and recipient.name and recipient.name ~= '' then
+            record.subject = recipient.name
+        end
+        local saved, err = Records.Save(store, record, officer)
+        if not saved then
+            TriggerClientEvent('delib_mdt:client:handPaperworkResult', src, {
+                ok = false,
+                message = err or 'Could not save the draft citation or warning.',
+            })
+            return
+        end
+        record = saved
+        Drafts.Clear(store, Store.PlayerKey(src))
+        bumpShift(src, record)
+    end
+    Handover.MarkHandedOver(record, recipient)
+    local pending = Store.Pending()
+    local item, index = Handover.Find(pending, recipient.handle or 0, recipient.name or record.subject)
+    if item and index then
+        table.remove(pending, index)
+        Store.SetPending(pending)
     end
     Store.MarkDirty()
+    local who = (recipient.name and recipient.name ~= '') and recipient.name or (record.subject or 'recipient')
+    TriggerClientEvent('delib_mdt:client:handPaperworkResult', src, {
+        ok = true,
+        recordNumber = record.recordNumber,
+        recordType = record.recordType,
+        recipient = who,
+        message = (record.recordType or 'Paperwork') .. ' ' .. (record.recordNumber or '') .. ' handed to ' .. who .. '.',
+    })
+    push(src)
 end)
 
 local function decorateSearchResult(store, result)
@@ -241,6 +336,8 @@ RegisterNetEvent('delib_mdt:server:printRecord', function(id)
         return
     end
     local receipt = Records.Receipt(store, record)
+    record.printed = true
+    record.printedAt = Records.Stamp()
     local kind = Handover.TypeForPrint(record.recordType)
     if kind then
         Store.SetPending(Handover.Register(Store.Pending(), {

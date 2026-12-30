@@ -14,22 +14,31 @@
           <span>RADAR</span>
           <span id="radar-lock" class="radar-chip">READY</span>
         </div>
-        <div class="radar-cols">
-          <span></span><span>TARGET MPH</span><span>FAST MPH</span>
-        </div>
-        <div class="radar-row">
-          <b>FRONT</b>
-          <strong id="radar-front">---</strong>
-          <strong id="radar-front-fast">---</strong>
-        </div>
-        <div class="radar-row">
-          <b>REAR</b>
-          <strong id="radar-rear">---</strong>
-          <strong id="radar-rear-fast">---</strong>
-        </div>
-        <div class="radar-patrol">
-          <span>PATROL</span><strong id="radar-patrol">0</strong>
-          <span>LIMIT</span><strong id="radar-limit">35</strong>
+        <div class="radar-grid">
+          <div class="radar-cols">
+            <span>ANTENNA</span>
+            <span>TARGET MPH</span>
+            <span>FAST MPH</span>
+            <span>LIMIT</span>
+          </div>
+          <div class="radar-row">
+            <b>FRONT</b>
+            <strong id="radar-front">---</strong>
+            <strong id="radar-front-fast">---</strong>
+            <strong id="radar-front-limit">35</strong>
+          </div>
+          <div class="radar-row">
+            <b>REAR</b>
+            <strong id="radar-rear">---</strong>
+            <strong id="radar-rear-fast">---</strong>
+            <strong id="radar-rear-limit">35</strong>
+          </div>
+          <div class="radar-row radar-patrol">
+            <b>PATROL</b>
+            <strong id="radar-patrol">0</strong>
+            <strong id="radar-patrol-fast">—</strong>
+            <strong id="radar-limit">35</strong>
+          </div>
         </div>
         <div class="radar-keys">F19 RADAR · F21 LOCK · F23 RESET</div>
       </div>

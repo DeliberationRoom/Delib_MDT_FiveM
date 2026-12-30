@@ -21,7 +21,7 @@ Runtime detection tries the configured name plus common casing variants:
 | Interactions | `Config.InteractionsResourceName`, `DELIB_Interactions`, `Delib_Interact_FiveM`, `delib_interactions`, `delib_interact_fivem` |
 | Notifications | `Config.NotificationsResourceName`, `DELIB_Notifications`, `Delib_Notifications_FiveM`, `delib_notifications`, `delib_notifications_fivem` |
 
-When Interactions is running, the MDT registers `Open Police Computer` and `Toggle Patrol Monitor` vehicle actions plus `Check ID` and `Hand Paperwork` ped actions through `WorldInteractionApi` (`RegisterAction`).
+When Interactions is running, the MDT registers `Open Police Computer`, `Toggle Patrol Monitor`, and `Run Plate` vehicle actions plus `Check ID` and `Hand Paperwork` ped actions through `WorldInteractionApi` (`RegisterAction`).
 
 When Notifications is running, LPR hits and print confirmations go through the `Notify` export.
 
@@ -57,6 +57,7 @@ When Core is running, the client reads `GetLocalOfficer`, `GetSyncedIncident`, a
 | `ShowIdCard` | `ped` | boolean |
 | `ShowStateIdCard` | `ped` | boolean |
 | `ShowDocuments` | `driver, vehicle` | boolean |
+| `RunPlate` | `plate?` | boolean |
 | `LogTow` | `plate, model, color, x, y, z, source` | boolean |
 | `RegisterApp` | `id, title` | boolean |
 | `CreateCase` | `summary, location, narrative` | case number (server authoritative) |
@@ -94,6 +95,12 @@ When Core is running, the client reads `GetLocalOfficer`, `GetSyncedIncident`, a
 | `delib_mdt:server:saveDraft` | client → server | draft snapshot |
 | `delib_mdt:client:lprAlert` | server → client | plate hit |
 | `delib_mdt:client:printed` | server → client | numbered receipt |
+| `delib_mdt:client:runPlate` | Interactions / export → client | `plate?, vehicle?` |
+| `delib_mdt:server:runPlate` | client → server | `plate, inVehicle` |
+| `delib_mdt:client:runPlateResult` | server → client | plate lookup result |
+| `delib_mdt:client:handPaperwork` | Interactions → client | interaction ctx |
+| `delib_mdt:server:handPaperwork` | client → server | `{ name, handle }` |
+| `delib_mdt:server:rememberWorld` | client → server | `{ people, vehicles }` (duty-checked, sanitized, bounded) |
 
 ## Store schema
 
