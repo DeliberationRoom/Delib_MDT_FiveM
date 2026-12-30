@@ -75,26 +75,35 @@ function RunPlate.BuildResult(store, plate, Registry, StoreLogic)
         return nil, 'invalid_plate'
     end
     store = store or {}
-    local vehicle = Registry.GetVehicle(store, plate)
-    if not vehicle then
+    local stored = Registry.GetVehicle(store, plate)
+    local vehicle
+    if stored then
+        vehicle = DelibMdt.Payload and DelibMdt.Payload.CopyVehicle(stored) or stored
+    else
         vehicle = Registry.GenerateVehicle(plate)
         vehicle.plate = plate
         vehicle.source = 'generated'
+        if DelibMdt.Payload then
+            vehicle = DelibMdt.Payload.CopyVehicle(vehicle)
+        end
     end
     vehicle.hotlist = StoreLogic.OnHotlist(store, plate)
     vehicle.alerts = Lpr().FilterAlerts(Lpr().Alerts(vehicle, { hotlist = vehicle.hotlist }))
+    local ownerRecord = nil
     if vehicle.owner then
-        vehicle.ownerRecord = Registry.GetPerson(store, vehicle.owner)
-        if vehicle.ownerRecord then
-            vehicle.ownerLicense = vehicle.ownerLicense or vehicle.ownerRecord.license
-            vehicle.ownerWanted = vehicle.ownerWanted or vehicle.ownerRecord.wanted
+        local owner = Registry.GetPerson(store, vehicle.owner)
+        if owner then
+            ownerRecord = DelibMdt.Payload and DelibMdt.Payload.CopyPerson(owner) or owner
+            vehicle.ownerRecord = ownerRecord
+            vehicle.ownerLicense = vehicle.ownerLicense ~= '' and vehicle.ownerLicense or owner.license
+            vehicle.ownerWanted = vehicle.ownerWanted or owner.wanted
             vehicle.alerts = Lpr().FilterAlerts(Lpr().Alerts(vehicle, { hotlist = vehicle.hotlist }))
         end
     end
     return {
         plate = plate,
         vehicle = vehicle,
-        people = vehicle.ownerRecord and { vehicle.ownerRecord } or {},
+        people = ownerRecord and { ownerRecord } or {},
         vehicles = { vehicle },
         label = 'PLATE ' .. plate,
         alerts = vehicle.alerts,

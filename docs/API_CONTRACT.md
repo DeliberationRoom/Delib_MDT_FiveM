@@ -86,10 +86,10 @@ When Core is running, the client reads `GetLocalOfficer`, `GetSyncedIncident`, a
 | Field | Type | Notes |
 | --- | --- | --- |
 | `radarUp` | boolean | Fly-up radar is visible above the compact MDT |
-| `scale` | number | Compact MDT scale, `0.22`–`0.70` (default `0.46`) |
+| `scale` | number | Compact MDT scale field kept for docked HUDs, `0.22`–`0.70` (default `0.46`) |
 | `expanded` | boolean | Full Toughbook workspace is open |
 | `monitorHidden` | boolean | Compact patrol monitor is not showing |
-| `radarHeight` | number | `#radar-dock` layout height in compact MDT 1920×1080 stage units, measured from the DOM. The dock overlaps the compact bezel by 10 stage pixels (`bottom: calc(100% - 10px)`). |
+| `radarHeight` | number | `#radar-dock` layout height in CSS pixels above the compact patrol monitor, measured from the DOM. The dock overlaps the compact bezel by 10 pixels (`bottom: calc(100% - 10px)`). |
 
 The event fires when the compact monitor opens or closes, expands or collapses (including `toggleExpanded`), scale changes, or the fly-up radar toggles. Stack a docked HUD above the compact MDT when `radarUp` is false, above the fly-up radar when `radarUp` is true, and hide it when `expanded` or `monitorHidden` is true. Read `GetDockState()` on resource start or vehicle entry so the first paint does not wait for the next event.
 
@@ -98,13 +98,13 @@ The event fires when the compact monitor opens or closes, expands or collapses (
 | Event | Side | Payload |
 | --- | --- | --- |
 | `delib_mdt:server:ready` | client → server | none |
-| `delib_mdt:client:state` | server → client | MDT snapshot |
+| `delib_mdt:client:state` | server → client | Bounded MDT snapshot (flat copies, no registry dump, under 50 KB) |
 | `delib_mdt:client:dockState` | local client | `{ radarUp, scale, expanded, monitorHidden, radarHeight }` |
 | `delib_mdt:server:search` | client → server | `query, mode, nearbyVehicles, lprPlate` |
 | `delib_mdt:server:attachArrest` | client → server | `incidentId, arrestId` |
 | `delib_mdt:server:detachArrest` | client → server | `incidentId, arrestId` |
 | `delib_mdt:server:linkArrestIncident` | client → server | `arrestId, incidentId` |
-| `delib_mdt:client:searchResult` | server → client | `{ people, vehicles, label }` |
+| `delib_mdt:client:searchResult` | server → client | `{ people, vehicles, label }` flat copies, under 50 KB |
 | `delib_mdt:server:saveRecord` | client → server | record table |
 | `delib_mdt:server:saveDraft` | client → server | draft snapshot |
 | `delib_mdt:client:lprAlert` | server → client | plate hit |

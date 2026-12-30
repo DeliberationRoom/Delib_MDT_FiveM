@@ -39,6 +39,7 @@ loadRoot('shared/remember.lua')
 loadRoot('shared/postals.lua')
 loadRoot('shared/handover.lua')
 loadRoot('shared/store.lua')
+loadRoot('shared/payload.lua')
 
 math.randomseed(923)
 local NOW = os.time({ year = 2026, month = 6, day = 15, hour = 12 })
@@ -92,6 +93,7 @@ local Duty = DelibMdt.Duty
 local Backup = DelibMdt.Backup
 local Wheel = DelibMdt.Wheel
 local Dock = DelibMdt.Dock
+local Payload = DelibMdt.Payload
 
 local function readRoot(rel)
     local file = io.open(root .. '/' .. rel, 'r')
@@ -283,8 +285,12 @@ test('ID card has no DELIB branding and uses state titles', function()
     local card = IdCard.Build({ name = 'Marcus Hale', dob = '1988-04-12', gender = 'Male', license = 'Valid' })
     assertEqual(card.title, 'DRIVER LICENSE')
     assertTrue(card.branding == nil)
-    local id = IdCard.Build({ name = 'Priya Shah', dob = '2001-01-19', gender = 'Female', license = 'None' })
+    assertEqual(card.sex, 'M')
+    assertEqual(card.dob, '04/12/1988')
+    local id = IdCard.Build({ name = 'Priya Shah', dob = '2001-01-19', gender = 'Female', isMale = false, license = 'None' })
     assertEqual(id.title, 'IDENTIFICATION CARD')
+    assertEqual(id.sex, 'F')
+    assertEqual(id.statusLine, 'NO DRIVER LICENSE')
     assertEqual(IdCard.LicenseNumber('Marcus Hale', '1988-04-12'), IdCard.LicenseNumber('Marcus Hale', '1988-04-12'))
 end)
 
@@ -773,6 +779,13 @@ local function loadClientHarness()
     _G.EndFindVehicle = function() end
     _G.DoesEntityExist = function() return false end
     _G.IsPedHuman = function() return false end
+    _G.IsPedMale = function() return true end
+    _G.RegisterPedheadshot = function() return 1 end
+    _G.UnregisterPedheadshot = function() end
+    _G.IsPedheadshotReady = function() return true end
+    _G.IsPedheadshotValid = function() return true end
+    _G.GetPedheadshotTxdString = function() return 'pedmugshot_01' end
+    _G.IsRawKeyPressed = function() return false end
     _G.IsControlPressed = function() return false end
     _G.IsDisabledControlPressed = function() return false end
     _G.IsControlJustPressed = function() return false end
@@ -967,11 +980,152 @@ test('GetDockState and dockState emit on open close expand collapse scale and ra
     assertTrue(app:find('Math.max(0.22, mdtScale - 0.04)', 1, true) ~= nil)
     assertTrue(app:find("ev.key === '\\\\'", 1, true) ~= nil)
     local css = readRoot('html/style.css')
-    assertTrue(css:find('width: 1920px', 1, true) ~= nil)
-    assertTrue(css:find('height: 1080px', 1, true) ~= nil)
-    assertTrue(css:find('grid-template-columns: minmax(110px, 0.9fr) 1fr 1fr 1fr', 1, true) ~= nil)
+    assertTrue(css:find('width: 540px', 1, true) ~= nil)
+    assertTrue(css:find('grid-template-columns: minmax(110px, 0.9fr) 1fr 1fr 1fr', 1, true) ~= nil
+        or css:find('grid-template-columns: minmax(72px, 0.9fr) 1fr 1fr 1fr', 1, true) ~= nil)
     local exportsFile = readRoot('client/exports.lua')
     assertTrue(exportsFile:find("exports('GetDockState'", 1, true) ~= nil)
+end)
+
+test('json encoder detects cycles and caps recursion depth', function()
+    local cyclic = { name = 'loop' }
+    cyclic.self = cyclic
+    local encoded = Json.encode(cyclic)
+    assertTrue(type(encoded) == 'string')
+    assertTrue(encoded:find('loop', 1, true) ~= nil)
+    local nested = {}
+    local cursor = nested
+    for _ = 1, 80 do
+        cursor.child = {}
+        cursor = cursor.child
+    end
+    local deep = Json.encode(nested)
+    assertTrue(type(deep) == 'string')
+    local shared = { tag = 'x' }
+    local dag = { a = shared, b = shared }
+    local dagEncoded = Json.encode(dag)
+    assertTrue(dagEncoded:find('"tag":"x"', 1, true) ~= nil)
+end)
+
+test('search decoration never mutates registry tables or creates cycles', function()
+    local store = StoreLogic.Empty()
+    Registry.SeedDemo(store)
+    local person = Registry.GetPerson(store, 'Elena Ruiz')
+    local vehicle = Registry.GetVehicle(store, '91XYZ777')
+    local result = Payload.DecorateSearch(store, Registry.Search(store, 'Elena', 'all'))
+    assertTrue(#result.people >= 1)
+    assertTrue(person.vehicles == nil, 'live person must stay free of nested vehicles')
+    assertTrue(vehicle.ownerRecord == nil, 'live vehicle must stay free of ownerRecord')
+    local plates = Payload.DecorateSearch(store, Registry.Search(store, '91XYZ777', 'plates'))
+    assertTrue(#plates.vehicles >= 1)
+    assertTrue(plates.vehicles[1].ownerRecord ~= person)
+    assertTrue(vehicle.ownerRecord == nil)
+    local encoded = Json.encode({
+        people = Registry.PeopleList(store),
+        vehicles = Registry.VehicleList(store),
+        search = result,
+        plates = plates,
+    })
+    assertTrue(#encoded < Payload.MaxBytes)
+end)
+
+test('state and searchResult payloads stay under 50 KB after repeated activity', function()
+    local store = StoreLogic.Empty()
+    Registry.SeedDemo(store)
+    for i = 1, 80 do
+        Remember.Apply(store, {
+            people = { Registry.GeneratePerson('world-' .. i, i % 2 == 0) },
+            vehicles = { Registry.GenerateVehicle('car-' .. i) },
+        }, NOW + i)
+        Records.Save(store, {
+            recordType = (i % 2 == 0) and 'Citation' or 'Incident report',
+            subject = 'Elena Ruiz',
+            location = 'Postal 8047, Innocence Blvd',
+            narrative = string.rep('Follow-up notes from the stop. ', 40),
+            summary = 'Traffic stop ' .. i,
+        }, Config.DefaultOfficer, NOW + i)
+        local search = Payload.DecorateSearch(store, Registry.Search(store, i % 2 == 0 and 'Elena' or '91XYZ', 'all'))
+        local plate = RunPlate.BuildResult(store, '91XYZ777', Registry, StoreLogic)
+        plate = Payload.DecorateSearch(store, plate)
+        assertTrue(Payload.ByteSize(search) < Payload.MaxBytes, 'searchResult grew to ' .. Payload.ByteSize(search))
+        assertTrue(Payload.ByteSize(plate) < Payload.MaxBytes, 'runPlate search grew to ' .. Payload.ByteSize(plate))
+    end
+    local snap = Payload.State(store, {
+        duty = 'On Scene',
+        shift = { calls = 4, stops = 80, reports = 40 },
+        lprHistory = {},
+        activeCall = { title = 'Armed Robbery', location = 'Postal 8047, Innocence Blvd', advisory = 'Two suspects.' },
+    }, Config.DefaultOfficer, 'license:test')
+    local size = Payload.ByteSize(snap)
+    assertTrue(size < Payload.MaxBytes, 'state payload grew to ' .. size)
+    assertTrue(snap.people[1] == nil)
+    assertTrue(#snap.records <= Payload.MaxRecords)
+end)
+
+test('generated ped identities keep names and sex matched to IsPedMale', function()
+    for i = 1, 40 do
+        local male = Registry.GeneratePerson('male-seed-' .. i, true)
+        local female = Registry.GeneratePerson('female-seed-' .. i, false)
+        assertEqual(male.sex, 'M')
+        assertEqual(male.gender, 'Male')
+        assertTrue(male.isMale)
+        assertEqual(female.sex, 'F')
+        assertEqual(female.gender, 'Female')
+        assertTrue(not female.isMale)
+        local maleFirst = male.name:match('^(%S+)')
+        local femaleFirst = female.name:match('^(%S+)')
+        local maleCard = IdCard.Build(male)
+        local femaleCard = IdCard.Build(female)
+        assertEqual(maleCard.sex, 'M')
+        assertEqual(femaleCard.sex, 'F')
+        assertTrue(maleFirst ~= nil and femaleFirst ~= nil)
+    end
+    local world = readRoot('client/world.lua')
+    assertTrue(world:find('IsPedMale(ped)', 1, true) ~= nil)
+    assertTrue(world:find('Registry.GeneratePerson(tostring(model) .. \':\' .. tostring(ped), isMale)', 1, true) ~= nil)
+end)
+
+test('DL ID popup stays passive and never takes NUI focus', function()
+    local main = readRoot('client/main.lua')
+    local nui = readRoot('client/nui.lua')
+    assertTrue(main:find('Nui.Focus(workspaceOpen or true)', 1, true) == nil)
+    assertTrue(main:find('card ~= nil or documents ~= nil', 1, true) == nil)
+    assertTrue(main:find('Nui.Focus(expanded or interactHeld)', 1, true) ~= nil)
+    assertTrue(main:find('Cards never take NUI focus', 1, true) ~= nil)
+    assertTrue(main:find("RegisterKeyMapping('delib_mdt_dismiss_card'", 1, true) ~= nil)
+    assertTrue(nui:find('SetNuiFocus(focused, focused)', 1, true) ~= nil)
+    local harness = loadClientHarness()
+    local focused = nil
+    _G.SetNuiFocus = function(enable)
+        focused = enable and true or false
+    end
+    harness.fire('delib_mdt:client:idcard', { title = 'DRIVER LICENSE', name = 'MARCUS HALE' }, 'DRIVER')
+    assertTrue(focused ~= true, 'showing a DL card must not enable NUI focus')
+    harness.fire('delib_mdt:client:dismissCard')
+    assertTrue(focused ~= true)
+end)
+
+test('compact dockState still reports radar stacking metrics', function()
+    local harness = loadClientHarness()
+    harness.setInVehicle(true)
+    harness.fire('delib_mdt:client:monitorChanged', false)
+    local compact = harness.exports.GetDockState()
+    assertTrue(not compact.expanded)
+    assertTrue(not compact.monitorHidden)
+    harness.commands.delib_mdt_radar()
+    local radar = harness.exports.GetDockState()
+    assertTrue(radar.radarUp, 'compact radar must set radarUp')
+    harness.fire('delib_mdt:client:toggleExpanded')
+    local expanded = harness.exports.GetDockState()
+    assertTrue(expanded.expanded)
+    assertTrue(not expanded.radarUp, 'radar hides when expanded')
+    local html = readRoot('html/index.html')
+    assertTrue(html:find('id="compact-monitor"', 1, true) ~= nil)
+    assertTrue(html:find('F11 EXPAND', 1, true) ~= nil)
+    assertTrue(html:find('Clear / Avail', 1, true) ~= nil)
+    local css = readRoot('html/style.css')
+    assertTrue(css:find('.mdt-stage.compact .toughbook { display: none; }', 1, true) ~= nil)
+    assertTrue(css:find('width: 540px', 1, true) ~= nil)
 end)
 
 print(('\n%d passed, %d failed'):format(passed, failed))

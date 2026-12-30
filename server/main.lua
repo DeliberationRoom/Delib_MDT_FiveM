@@ -20,6 +20,7 @@ local RunPlate = DelibMdt.RunPlate
 local Resources = DelibMdt.Resources
 local Duty = DelibMdt.Duty
 local Backup = DelibMdt.Backup
+local Payload = DelibMdt.Payload
 
 local sessions = {}
 
@@ -52,37 +53,7 @@ local function snapshot(src)
     local store = Store.Data()
     local sess = session(src)
     local officer = Store.Officer(src)
-    return {
-        officer = officer,
-        duty = sess.duty,
-        shift = sess.shift,
-        records = store.records,
-        cases = Cases.List(store),
-        hotlist = store.hotlist,
-        safetyFlags = store.safetyFlags,
-        draft = Drafts.Load(store, Store.PlayerKey(src)),
-        towLog = StoreLogic.TowNewestFirst(store),
-        people = Registry.PeopleList(store),
-        vehicles = Registry.VehicleList(store),
-        customCharges = store.customCharges,
-        violations = Charges.Catalog('violation', store.customCharges.violations),
-        arrests = Charges.Catalog('arrest', store.customCharges.arrests),
-        phrases = Constants.Phrases,
-        templates = Constants.Templates,
-        safetyFlagNames = Constants.SafetyFlags,
-        dutyStatuses = Constants.DutyStatuses,
-        backupTypes = Constants.BackupTypes,
-        recentSearches = store.recentSearches[Store.PlayerKey(src)] or {},
-        lprHistory = Lpr.HistoryNonClean(sess.lprHistory),
-        activeCall = sess.activeCall,
-        offeredCall = sess.offeredCall,
-        callStarted = sess.callStarted,
-        newCall = sess.newCall,
-        lprHit = sess.lprHit,
-        callLog = store.callLog,
-        lprAlerts = Config.LprAlerts,
-        printSounds = Config.PrintSounds,
-    }
+    return Payload.State(store, sess, officer, Store.PlayerKey(src))
 end
 
 local function push(src)
@@ -251,21 +222,7 @@ RegisterNetEvent('delib_mdt:server:handPaperwork', function(recipient)
 end)
 
 local function decorateSearchResult(store, result)
-    for i = 1, #result.people do
-        local person = result.people[i]
-        person.safetyFlags = StoreLogic.GetSafetyFlags(store, person.name)
-        person.repeatOffender = Records.RepeatOffender(store, person.name)
-        person.vehicles = Registry.VehiclesForOwner(store, person.name)
-    end
-    for i = 1, #result.vehicles do
-        local vehicle = result.vehicles[i]
-        vehicle.hotlist = StoreLogic.OnHotlist(store, vehicle.plate)
-        vehicle.alerts = Lpr.FilterAlerts(Lpr.Alerts(vehicle, { hotlist = vehicle.hotlist }))
-        if vehicle.owner then
-            vehicle.ownerRecord = Registry.GetPerson(store, vehicle.owner)
-        end
-    end
-    return result
+    return Payload.DecorateSearch(store, result)
 end
 
 RegisterNetEvent('delib_mdt:server:search', function(query, mode, nearbyVehicles, lprPlate)
@@ -289,9 +246,10 @@ RegisterNetEvent('delib_mdt:server:search', function(query, mode, nearbyVehicles
     for i = 1, #nearby do
         local live = nearby[i]
         local stored = Registry.GetVehicle(store, live.plate) or live
-        stored.distance = live.distance
-        stored.nearby = true
-        vehicles[#vehicles + 1] = stored
+        local copy = Payload.CopyVehicle(stored)
+        copy.distance = live.distance
+        copy.nearby = true
+        vehicles[#vehicles + 1] = copy
     end
     local result = decorateSearchResult(store, {
         people = {},
@@ -597,15 +555,15 @@ RegisterNetEvent('delib_mdt:server:seed', function()
     TriggerClientEvent('delib_mdt:client:toast', src, 'MDT', 'Demo registry, hotlist, and offered call seeded.', 'success')
 end)
 
-RegisterNetEvent('delib_mdt:server:documents', function(person, vehicle)
+RegisterNetEvent('delib_mdt:server:documents', function(person, vehicle, seat)
     local src = source
     local cards = Documents.BuildCards(person, vehicle)
-    TriggerClientEvent('delib_mdt:client:documents', src, cards)
+    TriggerClientEvent('delib_mdt:client:documents', src, cards, seat)
 end)
 
-RegisterNetEvent('delib_mdt:server:idcard', function(person, kind)
+RegisterNetEvent('delib_mdt:server:idcard', function(person, kind, seat)
     local src = source
-    TriggerClientEvent('delib_mdt:client:idcard', src, IdCard.Build(person, kind))
+    TriggerClientEvent('delib_mdt:client:idcard', src, IdCard.Build(person, kind), seat)
 end)
 
 RegisterNetEvent('delib_mdt:server:apiAttach', function(caseNumber, evidenceId, description, location, handler, action)

@@ -21,10 +21,10 @@ ensure DELIB_MDT
 
 Sit in an emergency vehicle.
 
-- **Compact Toughbook:** the same full MDT as the large workspace, scaled into the bottom-right corner. Hold `F11` to interact. `Alt+F11` expands it even while the interaction wheel has Left Alt disabled. The docked radar slides up above the bezel when radar is on.
-- **Full workspace:** `F11` closes the expanded MDT back to compact. Tabs: `F7` Dispatch, `F5` Lookup, `F6` Records, `F8` Map.
+- **Compact patrol monitor:** a dedicated ~540 px Toughbook readout in the bottom-right corner with crisp 13–15 px text. It shows unit/status, the active call, live LPR, and quick actions (`En Route`, `On Scene`, `Traffic Stop`, `Clear / Avail`, `Req Backup`). Hold `F11` to interact. `Alt+F11` expands it even while the interaction wheel has Left Alt disabled. The docked radar slides up above the bezel when radar is on.
+- **Full workspace:** the expanded 3-column Toughbook is unchanged. `F11` closes it back to compact. Tabs: `F7` Dispatch, `F5` Lookup, `F6` Records, `F8` Map.
 - **LPR lock:** `L` holds the front plate after it leaves view.
-- **ID / documents card:** stays up until `\` (backslash) or Close. Driver documents cycle with `<` / `>` or Left/Right arrows.
+- **ID / documents card:** San Andreas driver license / ID stays up until `\` (backslash). The card never takes NUI focus or player controls. Driver documents cycle with Left/Right arrows; `<` / `>` and drag work while the expanded MDT is open.
 
 Overview is **Active Call First**: call type, location/postal, advisory and CAUTION text, ON CALL timer, Waypoint, End + Available, and **New Report** in the middle of the call card. Default officer is Unit `923`, `Jack Villa`, `LSPD`.
 
