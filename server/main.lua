@@ -18,6 +18,8 @@ local Constants = DelibMdt.Constants
 local Remember = DelibMdt.Remember
 local RunPlate = DelibMdt.RunPlate
 local Resources = DelibMdt.Resources
+local Duty = DelibMdt.Duty
+local Backup = DelibMdt.Backup
 
 local sessions = {}
 
@@ -468,7 +470,7 @@ end)
 
 RegisterNetEvent('delib_mdt:server:setDuty', function(status)
     local src = source
-    session(src).duty = status or 'In Service'
+    session(src).duty = Duty.ToLabel(status)
     push(src)
 end)
 
@@ -480,7 +482,7 @@ RegisterNetEvent('delib_mdt:server:setCall', function(call)
     sess.newCall = call ~= nil
     if call then
         sess.shift.calls = sess.shift.calls + 1
-        sess.duty = 'En Route'
+        sess.duty = Duty.ToLabel('enroute')
     end
     push(src)
 end)
@@ -502,7 +504,7 @@ RegisterNetEvent('delib_mdt:server:endCall', function()
     sess.activeCall = nil
     sess.callStarted = nil
     sess.newCall = false
-    sess.duty = 'In Service'
+    sess.duty = Duty.ToLabel('available')
     push(src)
 end)
 
@@ -515,7 +517,7 @@ RegisterNetEvent('delib_mdt:server:acceptCall', function()
         sess.callStarted = os.time()
         sess.newCall = true
         sess.shift.calls = sess.shift.calls + 1
-        sess.duty = 'En Route'
+        sess.duty = Duty.ToLabel('enroute')
         push(src)
     end
 end)
@@ -618,7 +620,21 @@ end)
 
 RegisterNetEvent('delib_mdt:server:requestBackup', function(kind)
     local src = source
-    TriggerClientEvent('delib_mdt:client:toast', src, 'Dispatch', (kind or 'Backup') .. ' requested.', 'warning')
+    local core = Resources.Core()
+    local outcome = Backup.Forward(kind, {
+        coreStarted = core ~= nil,
+        source = src,
+        request = function(officerSrc, unitType, opts)
+            return exports[core]:RequestBackup(officerSrc, unitType, opts)
+        end,
+    })
+    local tone = 'warning'
+    if outcome.ok then
+        tone = 'success'
+    elseif not outcome.fallback then
+        tone = 'error'
+    end
+    TriggerClientEvent('delib_mdt:client:toast', src, 'Dispatch', outcome.message, tone)
 end)
 
 -- silence unused snapshot helper warning by keeping session table live

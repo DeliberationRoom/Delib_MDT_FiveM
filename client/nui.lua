@@ -141,11 +141,18 @@ RegisterNUICallback('saveOfficer', function(data, cb)
 end)
 
 RegisterNUICallback('setDuty', function(data, cb)
-    TriggerServerEvent('delib_mdt:server:setDuty', data.status)
+    local status = data and data.status
+    TriggerServerEvent('delib_mdt:server:setDuty', DelibMdt.Duty.ToLabel(status))
     local core = DelibMdt.World.CoreResource()
     if core then
         pcall(function()
-            exports[core]:RequestAvailability(data.status)
+            local officer = exports[core]:GetLocalOfficer()
+            local plan = DelibMdt.Duty.CorePlan(status, officer)
+            if plan.action == 'setDuty' then
+                exports[core]:RequestDuty(plan.onDuty, plan.availability and { availability = plan.availability } or nil)
+            else
+                exports[core]:RequestAvailability(plan.availability)
+            end
         end)
     end
     cb({ ok = true })

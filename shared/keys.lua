@@ -44,3 +44,14 @@ function Keys.MappingName(key)
     end
     return normalized
 end
+
+function Keys.ControlHeld(pressed, disabledPressed)
+    return pressed == true or disabledPressed == true
+end
+
+-- Alt+F11 must see Left Alt even when DELIB_Interactions disables control 19.
+function Keys.AltF11Toggle(altPressed, altDisabled, f11JustPressed, f11JustDisabled)
+    local altHeld = Keys.ControlHeld(altPressed, altDisabled)
+    local f11Tapped = f11JustPressed == true or f11JustDisabled == true
+    return altHeld and f11Tapped
+end

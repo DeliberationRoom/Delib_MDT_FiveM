@@ -25,7 +25,7 @@ Constants.SafetyFlags = { 'Armed', 'Violent', 'Flight Risk', 'Mental Health', 'G
 
 Constants.DutyStatuses = { 'In Service', 'En Route', 'On Scene', 'Busy', 'Off Duty' }
 
-Constants.BackupTypes = { 'Code 2', 'Code 3', 'EMS', 'Fire', 'Prisoner Transport' }
+Constants.BackupTypes = { 'Code 2', 'Code 3', 'EMS', 'Tow', 'Fire', 'Prisoner Transport' }
 
 Constants.NonCleanFlags = {
     STOLEN = true,

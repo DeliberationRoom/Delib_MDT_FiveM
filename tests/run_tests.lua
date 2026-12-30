@@ -18,6 +18,9 @@ loadRoot('shared/json.lua')
 loadRoot('shared/constants.lua')
 loadRoot('shared/charges.lua')
 loadRoot('shared/keys.lua')
+loadRoot('shared/duty.lua')
+loadRoot('shared/backup.lua')
+loadRoot('shared/wheel.lua')
 loadRoot('shared/lookup.lua')
 loadRoot('shared/vehicle_colors.lua')
 loadRoot('shared/world_cache.lua')
@@ -84,6 +87,17 @@ local StoreLogic = DelibMdt.StoreLogic
 local Handover = DelibMdt.Handover
 local RunPlate = DelibMdt.RunPlate
 local Remember = DelibMdt.Remember
+local Duty = DelibMdt.Duty
+local Backup = DelibMdt.Backup
+local Wheel = DelibMdt.Wheel
+
+local function readRoot(rel)
+    local file = io.open(root .. '/' .. rel, 'r')
+    assertTrue(file ~= nil, rel .. ' missing')
+    local text = file:read('*a')
+    file:close()
+    return text
+end
 
 test('incident numbers use LSPD year and four-digit sequence', function()
     local store = StoreLogic.Empty()
@@ -576,6 +590,105 @@ test('rememberWorld sanitizes fields, caps batches, and bounds registry growth',
     assertTrue(vehicleCount <= 5, 'vehicle registry grew past cap: ' .. vehicleCount)
     Config.RegistryPeopleMax = 400
     Config.RegistryVehiclesMax = 400
+end)
+
+test('MDT status labels map to Core snake_case and Off Duty toggles duty', function()
+    assertEqual(Duty.ToCore('In Service'), 'available')
+    assertEqual(Duty.ToCore('En Route'), 'enroute')
+    assertEqual(Duty.ToCore('On Scene'), 'on_scene')
+    assertEqual(Duty.ToCore('Busy'), 'busy')
+    assertEqual(Duty.ToCore('Off Duty'), 'off_duty')
+    assertEqual(Duty.ToCore('available'), 'available')
+    assertEqual(Duty.ToCore('ENROUTE'), 'enroute')
+    assertEqual(Duty.ToLabel('available'), 'In Service')
+    assertEqual(Duty.ToLabel('enroute'), 'En Route')
+    assertEqual(Duty.ToLabel('on_scene'), 'On Scene')
+    assertEqual(Duty.ToLabel('busy'), 'Busy')
+    assertEqual(Duty.ToLabel('off_duty'), 'Off Duty')
+    assertEqual(Duty.ToLabel('OFF_DUTY'), 'Off Duty')
+    assertEqual(Duty.ToLabel('ENROUTE'), 'En Route')
+    local off = Duty.CorePlan('Off Duty', { onDuty = true, availability = 'available' })
+    assertEqual(off.action, 'setDuty')
+    assertEqual(off.onDuty, false)
+    local backOn = Duty.CorePlan('In Service', { onDuty = false, availability = 'off_duty' })
+    assertEqual(backOn.action, 'setDuty')
+    assertEqual(backOn.onDuty, true)
+    assertEqual(backOn.availability, 'available')
+    local enroute = Duty.CorePlan('En Route', { onDuty = true, availability = 'available' })
+    assertEqual(enroute.action, 'availability')
+    assertEqual(enroute.availability, 'enroute')
+    local nui = readRoot('client/nui.lua')
+    assertTrue(nui:find('Duty.CorePlan', 1, true) ~= nil)
+    assertTrue(nui:find('RequestDuty', 1, true) ~= nil)
+    assertTrue(nui:find('RequestAvailability(plan.availability)', 1, true) ~= nil)
+    local main = readRoot('client/main.lua')
+    assertTrue(main:find('Duty.ToLabel(officer.availability)', 1, true) ~= nil)
+end)
+
+test('MDT backup EMS and tow forward to DELIB_Core RequestBackup', function()
+    local unit, code = Backup.Resolve('Code 2')
+    assertEqual(unit, 'police')
+    assertEqual(code, 2)
+    unit, code = Backup.Resolve('Code 3')
+    assertEqual(unit, 'police')
+    assertEqual(code, 3)
+    unit, code = Backup.Resolve('EMS')
+    assertEqual(unit, 'ems')
+    unit, code = Backup.Resolve('Tow')
+    assertEqual(unit, 'tow')
+    local seen
+    local forwarded = Backup.Forward('EMS', {
+        coreStarted = true,
+        source = 12,
+        request = function(src, unitType, opts)
+            seen = { src = src, unitType = unitType, code = opts.code }
+            return { ok = true, data = { backupId = 'bkp_1' } }
+        end,
+    })
+    assertTrue(forwarded.ok)
+    assertEqual(seen.src, 12)
+    assertEqual(seen.unitType, 'ems')
+    local tow = Backup.Forward('Tow', {
+        coreStarted = true,
+        source = 7,
+        request = function(_, unitType)
+            assertEqual(unitType, 'tow')
+            return { ok = true }
+        end,
+    })
+    assertTrue(tow.ok)
+    local fallback = Backup.Forward('Code 3', { coreStarted = false })
+    assertTrue(fallback.fallback)
+    assertTrue(fallback.message:find('DELIB_Core is not started', 1, true) ~= nil)
+    local server = readRoot('server/main.lua')
+    assertTrue(server:find('Backup.Forward', 1, true) ~= nil)
+    assertTrue(server:find('RequestBackup', 1, true) ~= nil)
+end)
+
+test('Alt+F11 detects disabled Left Alt and F11', function()
+    assertTrue(Keys.AltF11Toggle(false, true, true, false))
+    assertTrue(Keys.AltF11Toggle(true, false, false, true))
+    assertTrue(not Keys.AltF11Toggle(false, false, true, false))
+    assertTrue(not Keys.AltF11Toggle(false, true, false, false))
+    local main = readRoot('client/main.lua')
+    assertTrue(main:find('IsControlPressed(0, 19) or IsDisabledControlPressed(0, 19)', 1, true) ~= nil)
+end)
+
+test('MDT wheel does not re-register Run Plate Check ID or Hand Paperwork', function()
+    local dup, label = Wheel.HasBuiltinDuplicate()
+    assertTrue(not dup, 'duplicate wheel label: ' .. tostring(label))
+    local labels = table.concat(Wheel.Labels(), ',')
+    assertTrue(labels:find('Open Police Computer', 1, true) ~= nil)
+    assertTrue(labels:find('Toggle Patrol Monitor', 1, true) ~= nil)
+    assertTrue(labels:find('Run Plate', 1, true) == nil)
+    assertTrue(labels:find('Check ID', 1, true) == nil)
+    assertTrue(labels:find('Hand Paperwork', 1, true) == nil)
+    local integrations = readRoot('client/integrations.lua')
+    assertTrue(integrations:find("label = 'Open Police Computer'", 1, true) ~= nil)
+    assertTrue(integrations:find("label = 'Toggle Patrol Monitor'", 1, true) ~= nil)
+    assertTrue(integrations:find("label = 'Run Plate'", 1, true) == nil)
+    assertTrue(integrations:find("label = 'Check ID'", 1, true) == nil)
+    assertTrue(integrations:find("label = 'Hand Paperwork'", 1, true) == nil)
 end)
 
 print(('\n%d passed, %d failed'):format(passed, failed))
