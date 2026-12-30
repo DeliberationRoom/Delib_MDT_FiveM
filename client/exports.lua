@@ -59,6 +59,13 @@ exports('IsWorkspaceOpen', function()
     return workspaceOpen
 end)
 
+exports('GetDockState', function()
+    if DelibMdt.DockClient and DelibMdt.DockClient.Get then
+        return DelibMdt.DockClient.Get()
+    end
+    return DelibMdt.Dock.Empty()
+end)
+
 exports('ShowIdCard', function(ped)
     TriggerEvent('delib_mdt:client:showId', ped, nil)
     return true

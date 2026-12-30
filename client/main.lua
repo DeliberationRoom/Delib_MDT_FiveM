@@ -16,6 +16,7 @@ local docIndex = 1
 local lastState = {}
 local lastTab = 'dispatch'
 local location = { street = '', postal = '', describe = '', x = 0.0, y = 0.0 }
+local publishDockState
 
 RegisterCommand('delib_mdt_open', function()
     TriggerEvent('delib_mdt:client:toggleWorkspace')
@@ -49,6 +50,7 @@ RegisterKeyMapping('delib_mdt_lpr_toggle', 'Toggle MDT plate readers', 'keyboard
 
 RegisterCommand('delib_mdt_radar', function()
     RadarClient.Toggle()
+    publishDockState()
 end, false)
 RegisterKeyMapping('delib_mdt_radar', 'Toggle MDT radar', 'keyboard', Config.RadarToggleKey or 'F19')
 
@@ -105,6 +107,20 @@ RegisterKeyMapping('delib_mdt_dismiss_card', 'Dismiss MDT ID card', 'keyboard', 
 local function canUseWorkspace()
     local veh = World.PlayerVehicle()
     return veh ~= 0 and World.IsEmergencyVehicle(veh)
+end
+
+publishDockState = function()
+    if not DelibMdt.DockClient then
+        return
+    end
+    local inVehicle = canUseWorkspace()
+    local radar = RadarClient.State()
+    local monitorHidden = DelibMdt.Dock.MonitorHidden(DelibMdt.MonitorVisible(), inVehicle, monitorUserHidden)
+    DelibMdt.DockClient.Update({
+        radarUp = DelibMdt.Dock.RadarUp(inVehicle, radar and radar.on, expanded, monitorHidden),
+        expanded = expanded,
+        monitorHidden = monitorHidden,
+    })
 end
 
 local function pushHud()
@@ -168,6 +184,7 @@ local function setWorkspace(open, tab, expand)
         end
     end
     pushHud()
+    publishDockState()
 end
 
 RegisterNetEvent('delib_mdt:client:openWorkspace', function()
@@ -228,11 +245,13 @@ RegisterNetEvent('delib_mdt:client:toggleMonitor', function()
     monitorUserHidden = not monitorUserHidden
     Notify.Send('MDT', monitorUserHidden and 'Patrol monitor hidden.' or 'Patrol monitor shown.', 'info')
     pushHud()
+    publishDockState()
 end)
 
 RegisterNetEvent('delib_mdt:client:monitorChanged', function(hidden)
     monitorUserHidden = hidden and true or false
     pushHud()
+    publishDockState()
 end)
 
 RegisterNetEvent('delib_mdt:client:state', function(state)
@@ -363,6 +382,7 @@ local function focusLookup(plate)
     end
     Nui.Send({ action = 'runPlatePending', plate = plate })
     pushHud()
+    publishDockState()
     return true
 end
 
@@ -432,6 +452,7 @@ end
 
 CreateThread(function()
     TriggerServerEvent('delib_mdt:server:ready')
+    publishDockState()
     while true do
         local now = GetGameTimer()
         LprClient.Tick(now)
@@ -476,6 +497,7 @@ CreateThread(function()
             end
         end
         pushHud()
+        publishDockState()
         Wait(200)
     end
 end)

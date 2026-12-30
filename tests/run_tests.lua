@@ -27,6 +27,7 @@ loadRoot('shared/world_cache.lua')
 loadRoot('shared/lpr.lua')
 loadRoot('shared/runplate.lua')
 loadRoot('shared/radar.lua')
+loadRoot('shared/dock.lua')
 loadRoot('shared/documents.lua')
 loadRoot('shared/idcard.lua')
 loadRoot('shared/records.lua')
@@ -90,6 +91,7 @@ local Remember = DelibMdt.Remember
 local Duty = DelibMdt.Duty
 local Backup = DelibMdt.Backup
 local Wheel = DelibMdt.Wheel
+local Dock = DelibMdt.Dock
 
 local function readRoot(rel)
     local file = io.open(root .. '/' .. rel, 'r')
@@ -689,6 +691,287 @@ test('MDT wheel does not re-register Run Plate Check ID or Hand Paperwork', func
     assertTrue(integrations:find("label = 'Run Plate'", 1, true) == nil)
     assertTrue(integrations:find("label = 'Check ID'", 1, true) == nil)
     assertTrue(integrations:find("label = 'Hand Paperwork'", 1, true) == nil)
+end)
+
+local function dockEventsSince(events, startIndex)
+    local found = {}
+    for i = startIndex, #events do
+        if events[i].name == 'delib_mdt:client:dockState' then
+            found[#found + 1] = events[i].payload
+        end
+    end
+    return found
+end
+
+local function lastDockEvent(events)
+    for i = #events, 1, -1 do
+        if events[i].name == 'delib_mdt:client:dockState' then
+            return events[i].payload
+        end
+    end
+    return nil
+end
+
+local function assertDock(actual, expected, msg)
+    assertTrue(type(actual) == 'table', (msg or 'dock') .. ' missing table')
+    assertEqual(actual.radarUp, expected.radarUp, (msg or 'dock') .. ' radarUp')
+    assertEqual(actual.scale, expected.scale, (msg or 'dock') .. ' scale')
+    assertEqual(actual.expanded, expected.expanded, (msg or 'dock') .. ' expanded')
+    assertEqual(actual.monitorHidden, expected.monitorHidden, (msg or 'dock') .. ' monitorHidden')
+    assertEqual(actual.radarHeight, expected.radarHeight, (msg or 'dock') .. ' radarHeight')
+end
+
+local function loadClientHarness()
+    local events = {}
+    local commands = {}
+    local nuiCallbacks = {}
+    local exportMap = {}
+    local netHandlers = {}
+    local inVehicle = false
+
+    local function addHandler(name, fn)
+        if type(fn) ~= 'function' then
+            return
+        end
+        netHandlers[name] = netHandlers[name] or {}
+        netHandlers[name][#netHandlers[name] + 1] = fn
+    end
+
+    _G.RegisterNetEvent = function(name, fn)
+        addHandler(name, fn)
+    end
+    _G.AddEventHandler = function(name, fn)
+        addHandler(name, fn)
+    end
+    _G.RegisterCommand = function(name, fn)
+        commands[name] = fn
+    end
+    _G.RegisterKeyMapping = function() end
+    _G.RegisterNUICallback = function(name, fn)
+        nuiCallbacks[name] = fn
+    end
+    _G.CreateThread = function() end
+    _G.Wait = function() end
+    _G.SendNUIMessage = function() end
+    _G.SetNuiFocus = function() end
+    _G.SetNuiFocusKeepInput = function() end
+    _G.TriggerServerEvent = function() end
+    _G.GetGameTimer = function() return 0 end
+    _G.PlayerPedId = function() return 1 end
+    _G.IsPedInAnyVehicle = function() return inVehicle end
+    _G.GetVehiclePedIsIn = function() return inVehicle and 10 or 0 end
+    _G.GetVehicleClass = function() return 18 end
+    _G.GetResourceState = function() return 'stopped' end
+    _G.GetEntityCoords = function() return { x = 0.0, y = 0.0, z = 0.0 } end
+    _G.GetStreetNameAtCoord = function() return 0 end
+    _G.GetStreetNameFromHashKey = function() return '' end
+    _G.FindFirstPed = function() return false, 0 end
+    _G.FindNextPed = function() return false, 0 end
+    _G.EndFindPed = function() end
+    _G.FindFirstVehicle = function() return false, 0 end
+    _G.FindNextVehicle = function() return false, 0 end
+    _G.EndFindVehicle = function() end
+    _G.DoesEntityExist = function() return false end
+    _G.IsPedHuman = function() return false end
+    _G.IsControlPressed = function() return false end
+    _G.IsDisabledControlPressed = function() return false end
+    _G.IsControlJustPressed = function() return false end
+    _G.IsDisabledControlJustPressed = function() return false end
+    _G.DisableControlAction = function() end
+    _G.BeginTextCommandThefeedPost = function() end
+    _G.AddTextComponentSubstringPlayerName = function() end
+    _G.EndTextCommandThefeedPostTicker = function() end
+    _G.GetVehicleNumberPlateText = function() return '' end
+    _G.GetDisplayNameFromVehicleModel = function() return '' end
+    _G.GetEntityModel = function() return 0 end
+    _G.GetEntitySpeed = function() return 0.0 end
+    _G.GetEntityHeading = function() return 0.0 end
+    _G.GetPedInVehicleSeat = function() return 0 end
+    _G.GetIsVehiclePrimaryColourCustom = function() return false end
+    _G.GetVehicleColours = function() return 0, 0 end
+    _G.GetVehicleCustomPrimaryColour = function() return 0, 0, 0 end
+    _G.SetNewWaypoint = function() end
+
+    local exportFn = setmetatable({}, {
+        __call = function(_, name, fn)
+            exportMap[name] = fn
+        end,
+        __index = function(_, resource)
+            return setmetatable({}, {
+                __index = function()
+                    return function()
+                        return nil
+                    end
+                end,
+            })
+        end,
+    })
+    _G.exports = exportFn
+
+    _G.TriggerEvent = function(name, payload, ...)
+        events[#events + 1] = { name = name, payload = payload }
+        local handlers = netHandlers[name]
+        if handlers then
+            for i = 1, #handlers do
+                handlers[i](payload, ...)
+            end
+        end
+    end
+
+    loadRoot('shared/resources.lua')
+    loadRoot('client/notify.lua')
+    loadRoot('client/world.lua')
+    loadRoot('client/lpr.lua')
+    loadRoot('client/radar.lua')
+    loadRoot('client/nui.lua')
+    loadRoot('client/dock.lua')
+    loadRoot('client/integrations.lua')
+    loadRoot('client/exports.lua')
+    loadRoot('client/main.lua')
+
+    return {
+        events = events,
+        commands = commands,
+        nui = nuiCallbacks,
+        exports = exportMap,
+        setInVehicle = function(value)
+            inVehicle = value and true or false
+        end,
+        fire = function(name, payload, ...)
+            TriggerEvent(name, payload, ...)
+        end,
+    }
+end
+
+test('GetDockState returns compact defaults before the monitor opens', function()
+    assertEqual(Dock.ClampScale(0.10), 0.22)
+    assertEqual(Dock.ClampScale(0.90), 0.70)
+    assertEqual(Dock.ClampScale(0.46), 0.46)
+    assertEqual(Dock.RadarHeight(-4), 0)
+    assertTrue(Dock.RadarUp(true, true, false, false))
+    assertTrue(not Dock.RadarUp(true, true, true, false))
+    assertTrue(not Dock.RadarUp(true, true, false, true))
+    assertTrue(Dock.MonitorHidden(true, false, false))
+    assertTrue(not Dock.MonitorHidden(true, true, false))
+    local empty = Dock.Empty()
+    assertDock(empty, {
+        radarUp = false,
+        scale = 0.46,
+        expanded = false,
+        monitorHidden = true,
+        radarHeight = 0,
+    }, 'empty dock')
+end)
+
+test('GetDockState and dockState emit on open close expand collapse scale and radar', function()
+    local harness = loadClientHarness()
+    local GetDockState = harness.exports.GetDockState
+    assertTrue(type(GetDockState) == 'function', 'GetDockState export missing')
+
+    local initial = GetDockState()
+    assertDock(initial, {
+        radarUp = false,
+        scale = 0.46,
+        expanded = false,
+        monitorHidden = true,
+        radarHeight = 0,
+    }, 'initial GetDockState')
+    initial.scale = 0.99
+    assertEqual(GetDockState().scale, 0.46, 'GetDockState must return a copy')
+
+    harness.setInVehicle(true)
+    harness.fire('delib_mdt:client:monitorChanged', false)
+    local opened = GetDockState()
+    assertDock(opened, {
+        radarUp = false,
+        scale = 0.46,
+        expanded = false,
+        monitorHidden = false,
+        radarHeight = 0,
+    }, 'compact open')
+    local openedEvent = lastDockEvent(harness.events)
+    assertDock(openedEvent, opened, 'compact open event')
+
+    local beforeExpand = #harness.events
+    harness.fire('delib_mdt:client:toggleExpanded')
+    local expanded = GetDockState()
+    assertTrue(expanded.expanded, 'toggleExpanded should expand')
+    assertTrue(not expanded.radarUp, 'radar hides while expanded')
+    assertTrue(not expanded.monitorHidden)
+    local expandEvents = dockEventsSince(harness.events, beforeExpand + 1)
+    assertTrue(#expandEvents >= 1, 'toggleExpanded must emit dockState')
+    assertTrue(expandEvents[#expandEvents].expanded)
+
+    local beforeCollapse = #harness.events
+    harness.fire('delib_mdt:client:toggleExpanded')
+    local collapsed = GetDockState()
+    assertTrue(not collapsed.expanded, 'toggleExpanded should collapse')
+    assertTrue(not collapsed.monitorHidden)
+    local collapseEvents = dockEventsSince(harness.events, beforeCollapse + 1)
+    assertTrue(#collapseEvents >= 1, 'collapse must emit dockState')
+    assertTrue(not collapseEvents[#collapseEvents].expanded)
+
+    harness.fire('delib_mdt:client:expandWorkspace')
+    assertTrue(GetDockState().expanded)
+    harness.fire('delib_mdt:client:collapseWorkspace')
+    assertTrue(not GetDockState().expanded)
+
+    local cbOk = false
+    harness.nui.dockState({ scale = 0.54, radarHeight = 312 }, function(result)
+        cbOk = result and result.ok
+    end)
+    assertTrue(cbOk, 'dockState NUI callback should ack')
+    local scaled = GetDockState()
+    assertEqual(scaled.scale, 0.54)
+    assertEqual(scaled.radarHeight, 312)
+    assertEqual(lastDockEvent(harness.events).scale, 0.54)
+    assertEqual(lastDockEvent(harness.events).radarHeight, 312)
+
+    harness.nui.dockState({ scale = 0.91, radarHeight = 312 }, function() end)
+    assertEqual(GetDockState().scale, 0.70)
+    harness.nui.dockState({ scale = 0.10, radarHeight = 280 }, function() end)
+    assertEqual(GetDockState().scale, 0.22)
+    assertEqual(GetDockState().radarHeight, 280)
+
+    local beforeRadar = #harness.events
+    harness.commands.delib_mdt_radar()
+    local radarOn = GetDockState()
+    assertTrue(radarOn.radarUp, 'radar toggle on must set radarUp')
+    local radarEvents = dockEventsSince(harness.events, beforeRadar + 1)
+    assertTrue(#radarEvents >= 1, 'radar toggle must emit dockState')
+    assertTrue(radarEvents[#radarEvents].radarUp)
+
+    harness.commands.delib_mdt_radar()
+    assertTrue(not GetDockState().radarUp, 'radar toggle off must clear radarUp')
+    assertTrue(not lastDockEvent(harness.events).radarUp)
+
+    harness.fire('delib_mdt:client:toggleMonitor')
+    local hidden = GetDockState()
+    assertTrue(hidden.monitorHidden, 'hiding the patrol monitor must set monitorHidden')
+    assertTrue(not hidden.radarUp)
+    assertTrue(lastDockEvent(harness.events).monitorHidden)
+
+    harness.setInVehicle(false)
+    harness.fire('delib_mdt:client:toggleMonitor')
+    assertTrue(GetDockState().monitorHidden, 'leaving the vehicle keeps the compact monitor hidden')
+
+    local main = readRoot('client/main.lua')
+    assertTrue(main:find('delib_mdt:client:toggleExpanded', 1, true) ~= nil)
+    assertTrue(main:find('publishDockState()', 1, true) ~= nil)
+    assertTrue(main:find("RegisterKeyMapping('delib_mdt_dismiss_card', 'Dismiss MDT ID card', 'keyboard', '\\\\')", 1, true) ~= nil)
+    assertTrue(main:find('IsControlPressed(0, 19) or IsDisabledControlPressed(0, 19)', 1, true) ~= nil)
+    local app = readRoot('html/app.js')
+    assertTrue(app:find('measureRadarHeight', 1, true) ~= nil)
+    assertTrue(app:find("nui('dockState'", 1, true) ~= nil)
+    assertTrue(app:find('Math.min(0.7, mdtScale + 0.04)', 1, true) ~= nil)
+    assertTrue(app:find('Math.max(0.22, mdtScale - 0.04)', 1, true) ~= nil)
+    assertTrue(app:find("ev.key === '\\\\'", 1, true) ~= nil)
+    local css = readRoot('html/style.css')
+    assertTrue(css:find('width: 1920px', 1, true) ~= nil)
+    assertTrue(css:find('height: 1080px', 1, true) ~= nil)
+    assertTrue(css:find('grid-template-columns: minmax(110px, 0.9fr) 1fr 1fr 1fr', 1, true) ~= nil)
+    local exportsFile = readRoot('client/exports.lua')
+    assertTrue(exportsFile:find("exports('GetDockState'", 1, true) ~= nil)
 end)
 
 print(('\n%d passed, %d failed'):format(passed, failed))

@@ -237,6 +237,42 @@
     return raw.toUpperCase();
   }
 
+  let lastDockScale = null;
+  let lastDockRadarHeight = null;
+
+  function measureRadarHeight() {
+    const dock = $('radar-dock');
+    const stage = $('mdt-stage');
+    if (!dock || !stage) return 0;
+    const dockWasHidden = dock.classList.contains('hidden');
+    const stageWasHidden = stage.classList.contains('hidden');
+    const stageWasExpanded = stage.classList.contains('expanded');
+    const stageWasCompact = stage.classList.contains('compact');
+    if (stageWasHidden) stage.classList.remove('hidden');
+    if (dockWasHidden) dock.classList.remove('hidden');
+    if (stageWasExpanded) {
+      stage.classList.remove('expanded');
+      stage.classList.add('compact');
+    }
+    // offsetHeight is unscaled layout size: compact stage is 1920×1080 before transform.
+    const height = Math.round(dock.offsetHeight || 0);
+    if (stageWasExpanded) {
+      stage.classList.add('expanded');
+      if (!stageWasCompact) stage.classList.remove('compact');
+    }
+    if (dockWasHidden) dock.classList.add('hidden');
+    if (stageWasHidden) stage.classList.add('hidden');
+    return height;
+  }
+
+  function reportDockMetrics() {
+    const radarHeight = measureRadarHeight();
+    if (radarHeight === lastDockRadarHeight && mdtScale === lastDockScale) return;
+    lastDockRadarHeight = radarHeight;
+    lastDockScale = mdtScale;
+    nui('dockState', { scale: mdtScale, radarHeight: radarHeight });
+  }
+
   function renderMonitor() {
     const stage = $('mdt-stage');
     const visible = hud.workspaceOpen || hud.monitorVisible;
@@ -264,6 +300,7 @@
     $('top-duty').textContent = dutyLabel(state.duty);
     $('btn-lpr-toggle').textContent = (hud.lpr.frontOn || hud.lpr.rearOn) ? 'LPR ON F16' : 'LPR OFF F16';
     $('interact-hint').textContent = hud.expanded ? 'F11 CLOSE FULL · ALT+F11 COMPACT' : 'HOLD F11 TO INTERACT · ALT+F11 FULL';
+    reportDockMetrics();
   }
 
   function renderOverview() {
