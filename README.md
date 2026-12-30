@@ -4,7 +4,7 @@ Standalone patrol monitor and police computer for FiveM, ported from Hanson's re
 
 Compact in-car monitor, full landscape workspace, LPR, lookup, records, dispatch, map, San Andreas ID / driver documents, and server-authoritative JSON persistence. Zero framework dependencies: no ESX, QBCore, `ox_lib`, `ox_target`, or `oxmysql`.
 
-The full export, event, and config contract lives in [`docs/API_CONTRACT.md`](docs/API_CONTRACT.md).
+The full export, event, and config contract lives in [`docs/API_CONTRACT.md`](docs/API_CONTRACT.md). Docked HUDs such as `DELIB_Radio` can read `GetDockState()` and listen for `delib_mdt:client:dockState`.
 
 ## Installation
 
