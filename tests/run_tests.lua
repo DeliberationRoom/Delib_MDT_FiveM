@@ -1868,6 +1868,115 @@ test('DelibTime never hard-errors when clocks are missing', function()
     assertEqual(#(env._prints or {}), 1, 'fallback warning must print once')
 end)
 
+local function loadServerHarness()
+    local handlers = {}
+    local clientEvents = {}
+    local saved = {}
+    local names = {
+        'source', 'RegisterNetEvent', 'AddEventHandler', 'CreateThread', 'Wait',
+        'TriggerClientEvent', 'GetCurrentResourceName', 'GetPlayerIdentifierByType',
+        'GetPlayerIdentifier', 'GetResourceState', 'LoadResourceFile', 'SaveResourceFile',
+        'GetGameTimer', 'RegisterCommand',
+    }
+    for i = 1, #names do
+        saved[names[i]] = _G[names[i]]
+    end
+
+    local function addHandler(name, fn)
+        if type(fn) ~= 'function' then
+            return
+        end
+        handlers[name] = handlers[name] or {}
+        handlers[name][#handlers[name] + 1] = fn
+    end
+
+    _G.source = 1
+    _G.RegisterNetEvent = addHandler
+    _G.AddEventHandler = addHandler
+    _G.CreateThread = function() end
+    _G.Wait = function() end
+    _G.TriggerClientEvent = function(name, src, ...)
+        clientEvents[#clientEvents + 1] = { name = name, src = src, args = { ... } }
+    end
+    _G.GetCurrentResourceName = function()
+        return 'DELIB_MDT'
+    end
+    _G.GetPlayerIdentifierByType = function()
+        return 'license:plate-test'
+    end
+    _G.GetPlayerIdentifier = function()
+        return 'license:plate-test'
+    end
+    _G.GetResourceState = function()
+        return 'stopped'
+    end
+    _G.LoadResourceFile = function()
+        return nil
+    end
+    _G.SaveResourceFile = function()
+        return true
+    end
+    _G.GetGameTimer = function()
+        return 0
+    end
+    _G.RegisterCommand = function() end
+
+    loadRoot('shared/resources.lua')
+    loadRoot('server/store.lua')
+    loadRoot('server/main.lua')
+
+    return {
+        events = clientEvents,
+        fire = function(name, ...)
+            _G.source = 1
+            local list = handlers[name] or {}
+            for i = 1, #list do
+                list[i](...)
+            end
+        end,
+        restore = function()
+            for i = 1, #names do
+                _G[names[i]] = saved[names[i]]
+            end
+        end,
+    }
+end
+
+test('server runPlate handler decorates the plate result', function()
+    local harness = loadServerHarness()
+    local ok, err = pcall(harness.fire, 'delib_mdt:server:runPlate', '91XYZ777', true)
+    harness.restore()
+    assertTrue(ok, 'runPlate must not SCRIPT ERROR: ' .. tostring(err))
+    local resultEvent
+    for i = 1, #harness.events do
+        if harness.events[i].name == 'delib_mdt:client:runPlateResult' then
+            resultEvent = harness.events[i]
+        end
+    end
+    assertTrue(resultEvent ~= nil, 'runPlate must emit runPlateResult')
+    local result = resultEvent.args[1]
+    assertEqual(result.plate, '91XYZ777')
+    assertTrue(type(result.vehicles) == 'table' and result.vehicles[1] ~= nil, 'decorated plate result needs a vehicle')
+    assertEqual(resultEvent.args[2], true)
+end)
+
+test('server and client locals are declared before use', function()
+    local checker = dofile(root .. '/tests/check_local_order.lua')
+    local files = {
+        'server/store.lua', 'server/main.lua', 'server/exports.lua', 'server/commands.lua',
+        'client/notify.lua', 'client/world.lua', 'client/lpr.lua', 'client/radar.lua',
+        'client/nui.lua', 'client/dock.lua', 'client/integrations.lua', 'client/exports.lua',
+        'client/main.lua',
+    }
+    for i = 1, #files do
+        local findings = checker.scan(root .. '/' .. files[i])
+        if #findings > 0 then
+            local first = findings[1]
+            error(('%s:%d uses %s before local declaration at line %d'):format(files[i], first.useLine, first.name, first.declLine))
+        end
+    end
+end)
+
 print(('\n%d passed, %d failed'):format(passed, failed))
 if failed > 0 then
     os.exit(1)

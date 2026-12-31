@@ -147,6 +147,10 @@ RegisterNetEvent('delib_mdt:server:rememberWorld', function(payload)
     Store.MarkDirty()
 end)
 
+local function decorateSearchResult(store, result)
+    return Payload.DecorateSearch(store, result)
+end
+
 RegisterNetEvent('delib_mdt:server:runPlate', function(plate, inVehicle)
     local src = source
     plate = RunPlate.Normalize(plate)
@@ -241,10 +245,6 @@ RegisterNetEvent('delib_mdt:server:handPaperwork', function(recipient)
     })
     push(src)
 end)
-
-local function decorateSearchResult(store, result)
-    return Payload.DecorateSearch(store, result)
-end
 
 RegisterNetEvent('delib_mdt:server:search', function(query, mode, nearbyVehicles, lprPlate)
     local src = source
