@@ -799,7 +799,11 @@
         incidentRecords().map((item) => '<option value="' + esc(item.id) + '"' + (editor.linkedIncidentId === item.id ? ' selected' : '') + '>' + esc(item.recordNumber) + ' · ' + esc(item.subject || item.summary || '') + '</option>').join('') +
         '</select></div>' : '') +
       '<div class="btn-row wrap"><div class="options-wrap"><button id="btn-options" type="button">OPTIONS</button>' + optionsMenuHtml() + '</div>' +
-      '<button id="btn-save-record" class="primary" type="button">SAVE</button><button id="btn-cancel-editor" type="button">Cancel</button></div>' +
+      '<button id="btn-save-record" class="primary" type="button">SAVE</button>' +
+      ((editor.recordType === 'Citation' || editor.recordType === 'Warning' || editor.recordType === 'Incident report')
+        ? '<button id="btn-save-print-record" class="primary" type="button">Save and Print</button>'
+        : '') +
+      '<button id="btn-cancel-editor" type="button">Cancel</button></div>' +
       '<textarea id="ed-narrative" placeholder="Narrative">' + esc(editor.narrative || '') + '</textarea>';
     box.querySelectorAll('input, textarea, select').forEach((field) => {
       field.addEventListener('input', () => {
@@ -1330,15 +1334,24 @@
     }
   }
 
-  function saveEditor() {
+  function saveEditor(printNow) {
     if (!editor) return null;
     syncEditorFields();
     ensureEditorId();
     editor.fine = chargeTotal(editor.charges);
     if (editor.recordType === 'Incident report') editor.attachedArrestIds = editor.attachedArrestIds || [];
     if (editor.recordType === 'Arrest report') editor.linkedIncidentId = editor.linkedIncidentId || '';
-    nui('saveRecord', { record: editor });
-    if (!inGame) return persistLocalRecord(editor);
+    if (printNow) editor.printNow = true;
+    else delete editor.printNow;
+    nui('saveRecord', { record: editor, printNow: !!printNow });
+    if (!inGame) {
+      const saved = persistLocalRecord(editor);
+      if (printNow) {
+        saved.printed = true;
+        saved.printedAt = saved.createdAt || '';
+      }
+      return saved;
+    }
     return editor;
   }
 
@@ -1501,7 +1514,7 @@
       return;
     }
     if (t.dataset.paper) {
-      nui('handPaperworkItem', { id: t.dataset.paper, name: t.dataset.recipient || '', handle: Number(t.dataset.handle) || 0 });
+      nui('handPaperworkItem', { id: t.dataset.paper, name: t.dataset.recipient || '', handle: Number(t.dataset.handle) || 0, subjectId: t.dataset.recipientId || '' });
       return;
     }
     if (t.dataset.print) nui('printRecord', { id: t.dataset.print });
@@ -1590,8 +1603,8 @@
     if (!editor) return;
     const t = ev.target;
     if (t.id === 'btn-cancel-editor') { editor = null; optionsOpen = false; $('record-editor').dataset.open = ''; renderEditor(true); }
-    if (t.id === 'btn-save-record') {
-      saveEditor();
+    if (t.id === 'btn-save-record' || t.id === 'btn-save-print-record') {
+      saveEditor(t.id === 'btn-save-print-record');
       if (!inGame) {
         editor = null;
         $('record-editor').dataset.open = '';
@@ -1749,7 +1762,7 @@
     if (data.action === 'paperwork') {
       const items = data.items || [];
       $('paperwork-recipient').textContent = data.recipient ? ('For ' + data.recipient) : 'Select a document';
-      $('paperwork-list').innerHTML = items.map((item) => '<button type="button" data-paper="' + esc(item.id) + '" data-recipient="' + esc(data.recipient || '') + '"><b>' + esc(item.recordType) + '</b> · ' + esc(item.recordNumber || '') + '<div class="muted">' + esc(item.subject || '') + ' · ' + esc(item.summary || '') + '</div></button>').join('') || '<div class="muted">' + esc(data.message || 'No printed paperwork for this person.') + '</div>';
+      $('paperwork-list').innerHTML = items.map((item) => '<button type="button" data-paper="' + esc(item.id) + '" data-recipient="' + esc(data.recipient || '') + '" data-recipient-id="' + esc(data.recipientId || '') + '" data-handle="' + esc(data.handle || 0) + '"><b>' + esc(item.recordType) + '</b> · ' + esc(item.recordNumber || '') + '<div class="muted">' + esc(item.subject || '') + ' · ' + esc(item.summary || '') + '</div></button>').join('') || '<div class="muted">' + esc(data.message || 'No printed paperwork for this person.') + '</div>';
       show($('paperwork-picker'), true);
     }
     if (data.action === 'paperworkDone') show($('paperwork-picker'), false);

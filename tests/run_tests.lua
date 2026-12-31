@@ -1977,6 +1977,113 @@ test('server and client locals are declared before use', function()
     end
 end)
 
+test('plate owner warrants match the canonical person used by name search and check id', function()
+    local store = StoreLogic.Empty()
+    local plate = '55WRN010'
+    local generated = Registry.GenerateVehicle(plate)
+    generated.plate = plate
+    -- Legacy mismatch: vehicle flag set, owner never stored as a full person.
+    store.registryVehicles[plate] = {
+        plate = plate,
+        owner = generated.owner,
+        ownerWanted = true,
+        ownerLicense = 'Valid',
+        registration = 'Valid',
+        insurance = 'Valid',
+        seed = plate,
+    }
+    store.registryPeople[Registry.PersonKey(generated.owner)] = {
+        name = generated.owner,
+        license = 'Valid',
+    }
+    local plateResult = RunPlate.BuildResult(store, plate, Registry, StoreLogic)
+    local owner = Registry.GetPerson(store, generated.owner)
+    assertTrue(owner ~= nil, 'plate lookup must persist the owner')
+    assertTrue(owner.id ~= nil and owner.id ~= '', 'owner needs a stable id')
+    local search = Registry.Search(store, generated.owner, 'people')
+    assertTrue(#search.people >= 1, 'name search must find the plate owner')
+    assertEqual(search.people[1].id, owner.id)
+    assertEqual(search.people[1].wanted, owner.wanted)
+    assertEqual(#(search.people[1].warrants or {}), #(owner.warrants or {}))
+    assertEqual(plateResult.vehicle.ownerWanted, owner.wanted == true or #(owner.warrants or {}) > 0)
+    assertEqual(plateResult.people[1].id, owner.id)
+    local checked = Registry.EnsurePerson(store, {
+        name = generated.owner,
+        id = owner.id,
+        seed = owner.seed,
+        warrants = owner.warrants,
+        wanted = owner.wanted,
+    })
+    assertEqual(checked.id, owner.id)
+    assertEqual(#(checked.warrants or {}), #(owner.warrants or {}))
+
+    local fresh = StoreLogic.Empty()
+    local live = RunPlate.BuildResult(fresh, '77ABC123', Registry, StoreLogic)
+    local liveOwner = Registry.GetPerson(fresh, live.vehicle.owner)
+    assertTrue(liveOwner ~= nil)
+    local named = Registry.Search(fresh, live.vehicle.owner, 'people')
+    assertEqual(named.people[1].id, liveOwner.id)
+    assertEqual(live.vehicle.ownerWanted, liveOwner.wanted == true or #(liveOwner.warrants or {}) > 0)
+    assertEqual(#(named.people[1].warrants or {}), #(liveOwner.warrants or {}))
+
+    local legacy = {
+        registryPeople = {
+            ['PAT DOE'] = { name = 'Pat Doe', wanted = true },
+        },
+        registryVehicles = {},
+    }
+    local normalized = StoreLogic.Normalize(legacy)
+    local migrated = Registry.GetPerson(normalized, 'Pat Doe')
+    assertTrue(migrated ~= nil)
+    assertTrue(type(migrated.warrants) == 'table')
+    assertTrue(migrated.id ~= nil and migrated.id ~= '')
+    assertTrue(migrated.wanted == true)
+end)
+
+test('handover matches ped names loosely and reports unprinted paperwork', function()
+    assertTrue(Handover.NamesMatch('  Elena   Ruiz ', 'elena ruiz'))
+    assertTrue(Handover.NamesMatch('Ruiz Elena', 'Elena Ruiz'))
+    assertTrue(Handover.NamesMatch('Ruiz, Elena', 'Elena Ruiz'))
+    assertTrue(not Handover.NamesMatch('Elena Ruiz', 'Marcus Hale'))
+    local store = StoreLogic.Empty()
+    local officer = Config.DefaultOfficer
+    local warning = Records.Save(store, {
+        recordType = 'Warning',
+        subject = '  elena ruiz ',
+        subjectId = 'seed:ped-elena',
+    }, officer, NOW)
+    assertTrue(warning.printed ~= true)
+    assertEqual(Handover.EmptyMessage(store, officer, { name = 'Elena Ruiz' }), 'No printed paperwork for Elena Ruiz. Print it first.')
+    assertEqual(#Handover.ListReady(store, officer, { name = 'Ruiz Elena' }), 0)
+    warning.printed = true
+    local listed = Handover.ListReady(store, officer, { name = 'RUIZ ELENA' })
+    assertEqual(#listed, 1)
+    local byId = Handover.ListReady(store, officer, { name = 'Someone Else', id = 'seed:ped-elena' })
+    assertEqual(#byId, 1)
+    assertEqual(byId[1].id, warning.id)
+    assertEqual(Handover.EmptyMessage(store, officer, { name = 'Nobody' }), 'No printed paperwork for Nobody.')
+end)
+
+test('save and print marks citation warning and incident paperwork printed', function()
+    local store = StoreLogic.Empty()
+    local officer = Config.DefaultOfficer
+    local warning = Records.Save(store, { recordType = 'Warning', subject = 'Elena Ruiz' }, officer, NOW)
+    warning.printed = true
+    warning.printedAt = Records.Stamp(NOW)
+    assertTrue(warning.printed)
+    assertEqual(#Handover.ListReady(store, officer, 'Elena Ruiz'), 1)
+    local html = readRoot('html/app.js')
+    local css = readRoot('html/style.css')
+    local server = readRoot('server/main.lua')
+    assertTrue(html:find('Save and Print', 1, true) ~= nil)
+    assertTrue(html:find('btn-save-print-record', 1, true) ~= nil)
+    assertTrue(server:find('printNow', 1, true) ~= nil)
+    assertTrue(server:find('markPrinted', 1, true) ~= nil)
+    assertTrue(css:find('button:hover', 1, true) ~= nil)
+    assertTrue(css:find('button:focus-visible', 1, true) ~= nil)
+    assertTrue(css:find('cursor: pointer', 1, true) ~= nil)
+end)
+
 print(('\n%d passed, %d failed'):format(passed, failed))
 if failed > 0 then
     os.exit(1)

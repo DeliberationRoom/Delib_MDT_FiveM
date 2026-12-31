@@ -33,6 +33,18 @@ button, input, select, textarea {
 button { cursor: pointer; }
 button.primary { background: var(--primary); border-color: var(--accent); }
 button.danger { background: #6d2230; border-color: var(--hit); }
+button:hover, .tab:hover, .mode:hover, .lookup-row:hover, .row[data-open]:hover, [data-person-open]:hover, [data-plate-open]:hover {
+  filter: brightness(1.12);
+  border-color: #6f8fb8;
+  box-shadow: 0 0 0 1px rgba(84, 164, 255, 0.35);
+}
+button:focus-visible, .tab:focus-visible, .mode:focus-visible, .lookup-row:focus-visible, .row[data-open]:focus-visible {
+  outline: none;
+  filter: brightness(1.14);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(84, 164, 255, 0.45);
+}
+.lookup-row, .row[data-open], [data-person-open], [data-plate-open] { cursor: pointer; }
 .chip, .badge, .status-pill, .active-pill, .radar-chip {
   display: inline-flex; align-items: center; padding: 3px 8px; border-radius: 999px;
   font-size: 11px; letter-spacing: 0.08em; border: 1px solid var(--line);

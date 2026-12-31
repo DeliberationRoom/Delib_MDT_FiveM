@@ -541,6 +541,7 @@ local function openPaperworkPicker(ctx)
     paperworkTarget = {
         name = person and person.name or (type(ctx) == 'table' and ctx.name) or '',
         handle = ped or 0,
+        id = person and person.id or (type(ctx) == 'table' and ctx.id) or '',
     }
     TriggerServerEvent('delib_mdt:server:listPaperwork', paperworkTarget)
 end
@@ -556,6 +557,8 @@ RegisterNetEvent('delib_mdt:client:paperworkList', function(payload)
         action = 'paperwork',
         items = payload.items or {},
         recipient = payload.recipient or (paperworkTarget and paperworkTarget.name) or '',
+        recipientId = payload.recipientId or (paperworkTarget and paperworkTarget.id) or '',
+        handle = payload.handle or (paperworkTarget and paperworkTarget.handle) or 0,
         message = payload.message,
     })
 end)

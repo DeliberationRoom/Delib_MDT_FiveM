@@ -68,7 +68,11 @@ RegisterNUICallback('lookupSuggest', function(_, cb)
 end)
 
 RegisterNUICallback('saveRecord', function(data, cb)
-    TriggerServerEvent('delib_mdt:server:saveRecord', data.record or data)
+    local record = data.record or data
+    if data.printNow then
+        record.printNow = true
+    end
+    TriggerServerEvent('delib_mdt:server:saveRecord', record)
     cb({ ok = true })
 end)
 

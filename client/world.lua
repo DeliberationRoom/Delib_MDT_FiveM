@@ -93,6 +93,7 @@ function World.DescribePed(ped)
     end
     local person = Registry.GeneratePerson(tostring(model) .. ':' .. tostring(ped), isMale)
     person.source = 'world'
+    person.id = person.id or ('seed:' .. tostring(person.seed or ''))
     person.handle = ped
     person.model = model
     person.isMale = isMale
