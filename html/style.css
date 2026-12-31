@@ -440,14 +440,18 @@ main { padding: 10px 12px; overflow: auto; }
   right: 16px;
   top: 16px;
   width: 340px;
+  min-height: 300px;
   background: transparent;
   border: 0;
   box-shadow: none;
   overflow: visible;
   pointer-events: none;
+  z-index: 12;
 }
 .id-card.interactive { pointer-events: auto; }
 .id-card.drag { cursor: move; }
+.id-card .doc-tray,
+.id-card .doc-tray button { pointer-events: auto; }
 .sa-card-scale {
   position: absolute;
   right: 0;
@@ -535,6 +539,14 @@ main { padding: 10px 12px; overflow: auto; }
 .doc-tray-nav button {
   height: 22px; border-radius: 6px; background: #244678; border: 0; color: #fff; font-weight: 800;
 }
+.doc-tray-nav button:disabled,
+.doc-tray-nav button.hidden { opacity: 0.35; cursor: default; }
+.doc-tray-tabs { display: flex; gap: 6px; justify-content: center; margin-top: 6px; }
+.doc-tray-tabs button {
+  height: 20px; padding: 0 8px; border-radius: 999px; background: #1a3154; border: 1px solid #3d5d88;
+  color: #d6e4f7; font-size: 10px; font-weight: 800;
+}
+.doc-tray-tabs button.on { background: #d6ac54; color: #1a1408; border-color: #f0d48a; }
 .doc-tray-center { text-align: center; }
 .doc-tray-center strong { display: block; font-size: 13px; }
 .doc-tray-hint { display: block; color: #F0D080; font-size: 9px; font-weight: 700; margin-top: 2px; }

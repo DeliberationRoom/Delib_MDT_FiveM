@@ -247,7 +247,7 @@ RegisterNUICallback('dismissCard', function(_, cb)
 end)
 
 RegisterNUICallback('cycleDocs', function(data, cb)
-    TriggerEvent('delib_mdt:client:cycleDocs', data and data.direction or 1)
+    TriggerEvent('delib_mdt:client:cycleDocs', data and data.direction or 1, data and data.index)
     cb({ ok = true })
 end)
 
