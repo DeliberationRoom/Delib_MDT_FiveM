@@ -196,7 +196,7 @@
     hud.workspaceOpen = hud.expanded || hud.monitorVisible;
     hud.inVehicle = true;
     hud.cardSeat = 'DRIVER';
-    hud.cardInteractive = false;
+    hud.cardInteractive = preview === 'docs' || preview === 'id';
     if (preview === 'radar' || preview === 'radar-full' || preview === 'compact') {
       hud.radar.visible = true;
       hud.radar.on = true;
@@ -211,6 +211,7 @@
       };
     }
     if (preview === 'docs') {
+      hud.cardInteractive = true;
       hud.documents = [
         { kind: 'license', label: 'DRIVER LICENSE', produced: true, status: 'Suspended', stamp: 'SUSPENDED', driverLicense: true, title: 'DRIVER LICENSE', department: 'DEPARTMENT OF MOTOR VEHICLES', first: 'ELENA', last: 'RUIZ', name: 'ELENA RUIZ', signature: 'Elena Ruiz', dob: '11/03/1994', sex: 'F', licenseNumber: 'E1234567', number: 'E1234567', class: 'C', address: '88 Innocence Blvd, San Andreas', expiry: '10/01/2027', exp: '10/01/2027', issued: '10/01/2022', iss: '10/01/2022', statusLine: 'STATUS: SUSPENDED' },
         { kind: 'registration', label: 'VEHICLE REGISTRATION', produced: true, status: 'Expired', stamp: 'EXPIRED', plate: '91XYZ777', model: 'buffalo', color: 'RED', owner: 'Elena Ruiz', expiry: '2026-10-01' },
@@ -1191,6 +1192,45 @@
       (statusLine ? '<div class="sa-status">' + esc(statusLine) + '</div>' : '');
   }
 
+  function documentList(docs) {
+    if (!docs) return [];
+    if (Array.isArray(docs)) return docs.filter(Boolean);
+    return Object.keys(docs)
+      .filter((key) => /^\d+$/.test(key))
+      .sort((a, b) => Number(a) - Number(b))
+      .map((key) => docs[key])
+      .filter(Boolean);
+  }
+
+  function cardCanInteract() {
+    return !!hud.cardInteractive || !!hud.expanded || !!hud.interactive || (!inGame && (preview === 'docs' || preview === 'id' || !!hud.expanded));
+  }
+
+  function currentDocuments() {
+    return documentList(hud.documents);
+  }
+
+  function setDocIndex(index) {
+    const docs = currentDocuments();
+    if (!docs.length) return;
+    const next = Math.max(1, Math.min(docs.length, Number(index) || 1));
+    hud.documents = docs;
+    hud.docIndex = next;
+    renderCard();
+  }
+
+  function cycleDocuments(direction) {
+    const docs = currentDocuments();
+    if (docs.length <= 1) return;
+    const count = docs.length;
+    const current = hud.docIndex || 1;
+    const delta = direction < 0 ? -1 : 1;
+    hud.documents = docs;
+    hud.docIndex = ((current - 1 + delta) % count + count) % count + 1;
+    if (inGame) nui('cycleDocs', { direction: delta });
+    renderCard();
+  }
+
   function renderDocFace(item) {
     if (item.kind === 'registration' || item.kind === 'insurance') {
       const ins = item.kind === 'insurance';
@@ -1224,34 +1264,51 @@
 
   function renderCard() {
     const cardEl = $('id-card');
-    const docs = hud.documents;
+    const docs = currentDocuments();
     const card = hud.card;
-    if (!card && !docs) {
+    if (!card && !docs.length) {
       show(cardEl, false);
       return;
     }
+    if (docs.length) hud.documents = docs;
     show(cardEl, true);
-    const interactive = !!hud.cardInteractive || (!inGame && !!hud.expanded);
+    const interactive = cardCanInteract();
+    hud.cardInteractive = interactive;
     cardEl.classList.toggle('interactive', interactive);
     cardEl.classList.toggle('drag', interactive);
     show($('card-close'), interactive);
     const body = $('card-body');
-    const item = docs ? (docs[(hud.docIndex || 1) - 1] || docs[0]) : card;
-    if (docs && item && item.produced === false && (item.kind === 'registration' || item.kind === 'insurance')) {
+    const count = docs.length || 1;
+    const index = docs.length ? Math.max(1, Math.min(count, hud.docIndex || 1)) : 1;
+    hud.docIndex = index;
+    const item = docs.length ? (docs[index - 1] || docs[0]) : card;
+    if (docs.length && item && item.produced === false && (item.kind === 'registration' || item.kind === 'insurance')) {
       body.innerHTML = saChrome(item.label || 'DOCUMENT', 'STATE OF SAN ANDREAS') +
         '<div class="sa-status" style="top:120px">' + esc(item.note || 'NOT PRODUCED') + '</div>';
-    } else if (docs) {
+    } else if (docs.length) {
       body.innerHTML = renderDocFace(item || {});
     } else {
       body.innerHTML = renderLicenseFace(card);
     }
-    const count = docs ? docs.length : 1;
-    const index = docs ? (hud.docIndex || 1) : 1;
     const title = (item && (item.label || item.title)) || 'DRIVER LICENSE';
     $('doc-count').textContent = index + '/' + count + '  ' + title;
     $('doc-seat').textContent = hud.cardSeat || 'ON FOOT';
-    const notes = docs ? trayNotes(docs) : [];
+    const notes = docs.length ? trayNotes(docs) : [];
     $('doc-notes').innerHTML = notes.map((note) => '<div>' + esc(note) + '</div>').join('');
+    const canCycle = docs.length > 1;
+    const prev = $('doc-prev');
+    const next = $('doc-next');
+    prev.disabled = !canCycle;
+    next.disabled = !canCycle;
+    show(prev, canCycle);
+    show(next, canCycle);
+    const tabs = $('doc-tabs');
+    if (tabs) {
+      tabs.innerHTML = canCycle ? docs.map((doc, i) => {
+        const label = doc.kind === 'insurance' ? 'INSURANCE' : (doc.kind === 'registration' ? 'REGISTRATION' : 'LICENSE');
+        return '<button type="button" data-doc-index="' + (i + 1) + '"' + (i + 1 === index ? ' class="on"' : '') + '>' + label + '</button>';
+      }).join('') : '';
+    }
     show($('card-cycle'), true);
   }
 
@@ -1706,17 +1763,15 @@
     render();
   }));
   $('card-close').addEventListener('click', () => { hud.card = null; hud.documents = null; nui('dismissCard'); renderCard(); });
-  $('doc-prev').addEventListener('click', () => {
-    if (!hud.documents) return;
-    hud.docIndex = hud.docIndex <= 1 ? hud.documents.length : hud.docIndex - 1;
-    if (inGame) nui('cycleDocs', { direction: -1 });
-    renderCard();
-  });
-  $('doc-next').addEventListener('click', () => {
-    if (!hud.documents) return;
-    hud.docIndex = hud.docIndex >= hud.documents.length ? 1 : hud.docIndex + 1;
-    if (inGame) nui('cycleDocs', { direction: 1 });
-    renderCard();
+  $('id-card').addEventListener('click', (ev) => {
+    const tab = ev.target.closest('[data-doc-index]');
+    if (tab) {
+      setDocIndex(tab.dataset.docIndex);
+      if (inGame) nui('cycleDocs', { index: Number(tab.dataset.docIndex) });
+      return;
+    }
+    if (ev.target.closest('#doc-prev')) cycleDocuments(-1);
+    if (ev.target.closest('#doc-next')) cycleDocuments(1);
   });
   window.addEventListener('keydown', (ev) => {
     if (ev.key === 'F11' || ev.code === 'F11') {
@@ -1737,8 +1792,8 @@
       else closeWorkspace();
     }
     if ((hud.card || hud.documents) && ev.key === '\\') { hud.card = null; hud.documents = null; nui('dismissCard'); renderCard(); }
-    if (hud.documents && hud.cardInteractive && ev.key === 'ArrowLeft') $('doc-prev').click();
-    if (hud.documents && hud.cardInteractive && ev.key === 'ArrowRight') $('doc-next').click();
+    if (currentDocuments().length > 1 && cardCanInteract() && ev.key === 'ArrowLeft') cycleDocuments(-1);
+    if (currentDocuments().length > 1 && cardCanInteract() && ev.key === 'ArrowRight') cycleDocuments(1);
   });
   $('id-card').addEventListener('mousedown', (ev) => {
     if (!hud.cardInteractive && !( !inGame && hud.expanded )) return;
@@ -1782,7 +1837,20 @@
         drawMap();
       }
     }
-    if (data.action === 'hud') { Object.assign(hud, data); if (data.officer) state.officer = data.officer; if (data.duty) state.duty = data.duty; if (data.activeCall !== undefined) state.activeCall = data.activeCall; if (data.radarStyle) { state.settings = Object.assign({}, state.settings || {}, { radarStyle: data.radarStyle }); applyRadarStyle(data.radarStyle); } render(); }
+    if (data.action === 'hud') {
+      const keepIndex = hud.docIndex;
+      const hadDocs = currentDocuments().length > 0;
+      Object.assign(hud, data);
+      if (data.documents) hud.documents = documentList(data.documents);
+      if (hadDocs && currentDocuments().length) hud.docIndex = keepIndex;
+      if (data.interactive != null || data.cardInteractive != null) hud.cardInteractive = !!(data.interactive || data.cardInteractive);
+      else if (data.expanded) hud.cardInteractive = true;
+      if (data.officer) state.officer = data.officer;
+      if (data.duty) state.duty = data.duty;
+      if (data.activeCall !== undefined) state.activeCall = data.activeCall;
+      if (data.radarStyle) { state.settings = Object.assign({}, state.settings || {}, { radarStyle: data.radarStyle }); applyRadarStyle(data.radarStyle); }
+      render();
+    }
     if (data.action === 'searchResult') { lookup = data.result || lookup; renderLookup(); }
     if (data.action === 'runPlatePending') {
       if ($('lookup-q')) $('lookup-q').value = data.plate || '';
@@ -1804,8 +1872,8 @@
       show($('receipt'), true);
       setTimeout(() => show($('receipt'), false), 3500);
     }
-    if (data.action === 'card') { hud.card = data.card || null; hud.documents = data.documents || null; hud.docIndex = data.docIndex || 1; hud.cardInteractive = !!data.interactive || !!data.draggable; hud.cardSeat = data.seat || hud.cardSeat || 'ON FOOT'; hud.photoTxd = data.photoTxd || hud.photoTxd; renderCard(); }
-    if (data.action === 'dismissCard') { hud.card = null; hud.documents = null; renderCard(); }
+    if (data.action === 'card') { hud.card = data.card || null; hud.documents = documentList(data.documents); hud.docIndex = data.docIndex || 1; hud.cardInteractive = !!data.interactive || !!data.draggable || !!hud.expanded; hud.cardSeat = data.seat || hud.cardSeat || 'ON FOOT'; hud.photoTxd = data.photoTxd || hud.photoTxd; renderCard(); }
+    if (data.action === 'dismissCard') { hud.card = null; hud.documents = null; hud.docIndex = 1; renderCard(); }
   });
 
   function tickClock() {

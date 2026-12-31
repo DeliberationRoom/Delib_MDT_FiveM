@@ -110,6 +110,29 @@ local function canUseWorkspace()
     return veh ~= 0 and World.IsEmergencyVehicle(veh)
 end
 
+local cardSeat = 'ON FOOT'
+local cardPed = 0
+
+local function cardInteractive()
+    return expanded == true
+end
+
+local function pushCard()
+    if not card and not documents then
+        return
+    end
+    Nui.Send({
+        action = 'card',
+        card = card,
+        documents = documents,
+        docIndex = docIndex,
+        draggable = cardInteractive(),
+        interactive = cardInteractive(),
+        seat = cardSeat,
+        photoTxd = (documents and documents[docIndex] and documents[docIndex].photoTxd) or (card and card.photoTxd),
+    })
+end
+
 publishDockState = function()
     if not DelibMdt.DockClient then
         return
@@ -156,6 +179,9 @@ local function pushHud()
         card = card,
         documents = documents,
         docIndex = docIndex,
+        interactive = cardInteractive(),
+        cardInteractive = cardInteractive(),
+        draggable = cardInteractive(),
         player = { x = location.x, y = location.y },
         deadNearby = World.ClosestDeadPed(8.0) ~= 0,
         tab = lastTab,
@@ -188,6 +214,7 @@ local function setWorkspace(open, tab, expand)
         end
     end
     pushHud()
+    pushCard()
     publishDockState()
 end
 
@@ -302,13 +329,6 @@ RegisterNetEvent('delib_mdt:client:postal', function(found)
     end
 end)
 
-local cardSeat = 'ON FOOT'
-local cardPed = 0
-
-local function cardInteractive()
-    return expanded == true
-end
-
 local function attachHeadshot(ped)
     cardPed = ped or 0
     CreateThread(function()
@@ -339,7 +359,7 @@ end
 
 local function showCardPayload(payload, docs, seat, ped)
     card = docs and nil or payload
-    documents = docs
+    documents = docs and DelibMdt.Documents.AsList(docs) or nil
     docIndex = 1
     cardSeat = seat or 'ON FOOT'
     DelibMdt.SetCardOpen(true)
@@ -366,20 +386,17 @@ RegisterNetEvent('delib_mdt:client:documents', function(cards, seat)
     showCardPayload(nil, cards, seat or cardSeat, cardPed)
 end)
 
-RegisterNetEvent('delib_mdt:client:cycleDocs', function(direction)
+RegisterNetEvent('delib_mdt:client:cycleDocs', function(direction, index)
     if not documents then
         return
     end
-    docIndex = DelibMdt.Documents.Cycle(docIndex, #documents, direction or 1)
-    Nui.Send({
-        action = 'card',
-        documents = documents,
-        docIndex = docIndex,
-        draggable = cardInteractive(),
-        interactive = cardInteractive(),
-        seat = cardSeat,
-        photoTxd = documents[docIndex] and documents[docIndex].photoTxd,
-    })
+    local count = DelibMdt.Documents.Count(documents)
+    if type(index) == 'number' and index >= 1 and index <= count then
+        docIndex = math.floor(index)
+    else
+        docIndex = DelibMdt.Documents.Cycle(docIndex, count, direction or 1)
+    end
+    pushCard()
 end)
 
 RegisterNetEvent('delib_mdt:client:dismissCard', function()
@@ -704,10 +721,10 @@ CreateThread(function()
         end
         if documents then
             if IsControlJustPressed(0, 174) or IsDisabledControlJustPressed(0, 174) then
-                docIndex = DelibMdt.Documents.Cycle(docIndex, #documents, -1)
+                docIndex = DelibMdt.Documents.Cycle(docIndex, DelibMdt.Documents.Count(documents), -1)
                 Nui.Send({ action = 'card', documents = documents, docIndex = docIndex, draggable = cardInteractive(), interactive = cardInteractive(), seat = cardSeat })
             elseif IsControlJustPressed(0, 175) or IsDisabledControlJustPressed(0, 175) then
-                docIndex = DelibMdt.Documents.Cycle(docIndex, #documents, 1)
+                docIndex = DelibMdt.Documents.Cycle(docIndex, DelibMdt.Documents.Count(documents), 1)
                 Nui.Send({ action = 'card', documents = documents, docIndex = docIndex, draggable = cardInteractive(), interactive = cardInteractive(), seat = cardSeat })
             end
         end

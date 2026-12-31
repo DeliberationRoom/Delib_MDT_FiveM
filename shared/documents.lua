@@ -111,6 +111,58 @@ function Documents.Cycle(index, count, direction)
     return i + 1
 end
 
+function Documents.Count(cards)
+    if type(cards) ~= 'table' then
+        return 0
+    end
+    local count = 0
+    for i = 1, 16 do
+        if cards[i] == nil then
+            break
+        end
+        count = i
+    end
+    if count > 0 then
+        return count
+    end
+    for key in pairs(cards) do
+        local index = tonumber(key)
+        if index and index > count then
+            count = index
+        end
+    end
+    return count
+end
+
+function Documents.AsList(cards)
+    local list = {}
+    local count = Documents.Count(cards)
+    for i = 1, count do
+        list[i] = cards[i] or cards[tostring(i)]
+    end
+    return list
+end
+
+function Documents.HydrateVehicle(vehicle, stored)
+    if type(vehicle) ~= 'table' then
+        vehicle = {}
+    end
+    stored = type(stored) == 'table' and stored or {}
+    local hydrated = {}
+    for key, value in pairs(stored) do
+        hydrated[key] = value
+    end
+    for key, value in pairs(vehicle) do
+        if value ~= nil and value ~= '' then
+            hydrated[key] = value
+        end
+    end
+    if (not hydrated.plate or hydrated.plate == '') and stored.plate then
+        hydrated.plate = stored.plate
+    end
+    return hydrated
+end
+
 function Documents.Insurer(seed)
     local h = Documents.Hash(tostring(seed or '') .. 'ins')
     return INSURERS[(h % #INSURERS) + 1]

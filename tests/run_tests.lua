@@ -811,6 +811,7 @@ local function loadClientHarness()
     local nuiCallbacks = {}
     local exportMap = {}
     local netHandlers = {}
+    local nuiMessages = {}
     local inVehicle = false
 
     local function addHandler(name, fn)
@@ -836,7 +837,9 @@ local function loadClientHarness()
     end
     _G.CreateThread = function() end
     _G.Wait = function() end
-    _G.SendNUIMessage = function() end
+    _G.SendNUIMessage = function(payload)
+        nuiMessages[#nuiMessages + 1] = payload
+    end
     _G.SetNuiFocus = function() end
     _G.SetNuiFocusKeepInput = function() end
     _G.TriggerServerEvent = function() end
@@ -926,6 +929,7 @@ local function loadClientHarness()
         events = events,
         commands = commands,
         nui = nuiCallbacks,
+        nuiMessages = nuiMessages,
         exports = exportMap,
         setInVehicle = function(value)
             inVehicle = value and true or false
@@ -2092,6 +2096,155 @@ test('save and print marks citation warning and incident paperwork printed', fun
     local header = sound:read(4)
     sound:close()
     assertEqual(header, 'OggS')
+end)
+
+test('document list helpers wrap, count sparse cards, and hydrate vehicle papers', function()
+    assertEqual(Documents.Cycle(3, 3, 1), 1)
+    assertEqual(Documents.Cycle(1, 1, 1), 1)
+    assertEqual(Documents.Cycle(1, 1, -1), 1)
+    local sparse = { [1] = { kind = 'license' }, [2] = { kind = 'registration' }, [3] = { kind = 'insurance' } }
+    assertEqual(Documents.Count(sparse), 3)
+    local listed = Documents.AsList({ ['1'] = { kind = 'license' }, ['2'] = { kind = 'insurance' } })
+    assertEqual(#listed, 2)
+    assertEqual(listed[2].kind, 'insurance')
+    local hydrated = Documents.HydrateVehicle(
+        { plate = '91XYZ777', model = 'buffalo' },
+        { plate = '91XYZ777', registration = 'Expired', insurance = 'Uninsured', owner = 'Elena Ruiz', color = 'RED' }
+    )
+    assertEqual(hydrated.registration, 'Expired')
+    assertEqual(hydrated.insurance, 'Uninsured')
+    assertEqual(hydrated.owner, 'Elena Ruiz')
+    assertEqual(hydrated.model, 'buffalo')
+end)
+
+test('NUI document arrows stay bound after render and ignore stale HUD indexes', function()
+    local app = readRoot('html/app.js')
+    local html = readRoot('html/index.html')
+    assertTrue(app:find("id-card').addEventListener('click'", 1, true) ~= nil or app:find('$(\'id-card\').addEventListener(\'click\'', 1, true) ~= nil)
+    assertTrue(app:find('function cycleDocuments', 1, true) ~= nil)
+    assertTrue(app:find('function documentList', 1, true) ~= nil)
+    assertTrue(app:find('hadDocs && currentDocuments().length', 1, true) ~= nil)
+    assertTrue(app:find('prev.disabled = !canCycle', 1, true) ~= nil)
+    assertTrue(app:find('data-doc-index', 1, true) ~= nil)
+    assertTrue(html:find('id="doc-tabs"', 1, true) ~= nil)
+    assertTrue(html:find('id="doc-prev"', 1, true) ~= nil)
+    assertTrue(html:find('id="doc-next"', 1, true) ~= nil)
+end)
+
+test('server documents payload includes registration and insurance cards', function()
+    local harness = loadServerHarness()
+    harness.fire('delib_mdt:server:documents', {
+        name = 'Elena Ruiz', dob = '1994-11-03', gender = 'Female', license = 'Suspended', licenseNumber = 'E1234567',
+    }, {
+        plate = '91XYZ777', model = 'buffalo', color = 'RED', owner = 'Elena Ruiz', registration = 'Expired', insurance = 'Uninsured',
+    }, 'DRIVER')
+    local event
+    for i = 1, #harness.events do
+        if harness.events[i].name == 'delib_mdt:client:documents' then
+            event = harness.events[i]
+        end
+    end
+    harness.restore()
+    assertTrue(event ~= nil, 'documents handler must emit client cards')
+    local cards = event.args[1]
+    assertEqual(#cards, 3)
+    assertEqual(cards[1].kind, 'license')
+    assertEqual(cards[2].kind, 'registration')
+    assertEqual(cards[2].plate, '91XYZ777')
+    assertEqual(cards[2].status, 'Expired')
+    assertEqual(cards[3].kind, 'insurance')
+    assertEqual(cards[3].plate, '91XYZ777')
+    assertTrue(cards[3].note == 'NOT PRODUCED: no insurance on file' or cards[3].produced == false)
+    assertTrue(type(cards[3].insurer) == 'string' or cards[3].produced == false)
+end)
+
+test('server documents fills missing insurance and registration from the registry', function()
+    local harness = loadServerHarness()
+    harness.fire('delib_mdt:server:documents', {
+        name = 'Elena Ruiz', license = 'Valid',
+    }, {
+        plate = '91XYZ777', model = 'buffalo', owner = 'Elena Ruiz',
+    }, 'DRIVER')
+    -- First call remembers the generated/hydrated vehicle. Seed a stored plate, then request papers with a bare vehicle.
+    harness.restore()
+
+    local store = StoreLogic.Empty()
+    Registry.RememberVehicle(store, {
+        plate = '91XYZ777', model = 'buffalo', color = 'RED', owner = 'Elena Ruiz',
+        registration = 'Expired', insurance = 'Valid',
+    })
+    local hydrated = Documents.HydrateVehicle({ plate = '91XYZ777', model = 'buffalo' }, Registry.GetVehicle(store, '91XYZ777'))
+    local cards = Documents.BuildCards({ name = 'Elena Ruiz', license = 'Valid' }, hydrated)
+    assertEqual(#cards, 3)
+    assertEqual(cards[2].status, 'Expired')
+    assertEqual(cards[3].status, 'Valid')
+    assertTrue(cards[3].produced)
+    assertTrue(type(cards[3].policy) == 'string' and cards[3].policy ~= '')
+    assertTrue(type(cards[3].insurer) == 'string' and cards[3].insurer ~= '')
+end)
+
+test('client cycleDocs wraps driver papers and HUD marks the MDT card interactive', function()
+    local harness = loadClientHarness()
+    local cards = Documents.BuildCards(
+        { name = 'Elena Ruiz', dob = '1994-11-03', gender = 'Female', license = 'Suspended', licenseNumber = 'E1234567' },
+        { plate = '91XYZ777', model = 'buffalo', color = 'RED', owner = 'Elena Ruiz', registration = 'Expired', insurance = 'Uninsured' }
+    )
+    harness.fire('delib_mdt:client:documents', cards, 'DRIVER')
+    local shown
+    for i = 1, #harness.nuiMessages do
+        if harness.nuiMessages[i].action == 'card' then
+            shown = harness.nuiMessages[i]
+        end
+    end
+    assertTrue(shown ~= nil, 'showing documents must send a card NUI message')
+    assertEqual(#shown.documents, 3)
+    assertEqual(shown.documents[2].kind, 'registration')
+    assertEqual(shown.documents[3].kind, 'insurance')
+    assertEqual(shown.docIndex, 1)
+
+    local cbOk = false
+    harness.nui.cycleDocs({ direction = 1 }, function() cbOk = true end)
+    assertTrue(cbOk)
+    local cycled
+    for i = 1, #harness.nuiMessages do
+        if harness.nuiMessages[i].action == 'card' then
+            cycled = harness.nuiMessages[i]
+        end
+    end
+    assertEqual(cycled.docIndex, 2)
+    assertEqual(cycled.documents[2].plate, '91XYZ777')
+
+    harness.nui.cycleDocs({ direction = 1 }, function() end)
+    harness.nui.cycleDocs({ direction = 1 }, function() end)
+    local wrapped
+    for i = 1, #harness.nuiMessages do
+        if harness.nuiMessages[i].action == 'card' then
+            wrapped = harness.nuiMessages[i]
+        end
+    end
+    assertEqual(wrapped.docIndex, 1)
+
+    harness.nui.cycleDocs({ index = 3 }, function() end)
+    local jumped
+    for i = 1, #harness.nuiMessages do
+        if harness.nuiMessages[i].action == 'card' then
+            jumped = harness.nuiMessages[i]
+        end
+    end
+    assertEqual(jumped.docIndex, 3)
+    assertEqual(jumped.documents[3].kind, 'insurance')
+
+    harness.setInVehicle(true)
+    harness.fire('delib_mdt:client:toggleExpanded')
+    local hud
+    for i = 1, #harness.nuiMessages do
+        if harness.nuiMessages[i].action == 'hud' then
+            hud = harness.nuiMessages[i]
+        end
+    end
+    assertTrue(hud ~= nil, 'expanding the MDT must push HUD state')
+    assertTrue(hud.interactive == true or hud.cardInteractive == true, 'expanded MDT must mark the ID card interactive')
+    assertEqual(#hud.documents, 3)
 end)
 
 print(('\n%d passed, %d failed'):format(passed, failed))

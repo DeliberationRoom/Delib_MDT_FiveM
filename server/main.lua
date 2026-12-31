@@ -670,12 +670,40 @@ RegisterNetEvent('delib_mdt:server:seed', function()
     TriggerClientEvent('delib_mdt:client:toast', src, 'MDT', 'Demo registry, hotlist, and offered call seeded.', 'success')
 end)
 
+local function vehicleForDocuments(store, person, vehicle)
+    if type(vehicle) == 'table' and vehicle.plate then
+        local stored = Registry.GetVehicle(store, vehicle.plate)
+        return Documents.HydrateVehicle(vehicle, stored)
+    end
+    local ownerName = person and person.name
+    if type(ownerName) ~= 'string' or ownerName == '' then
+        return nil
+    end
+    local wanted = Lookup.NormalizeSpaces(ownerName):lower()
+    local matches = {}
+    for _, stored in pairs(store.registryVehicles or {}) do
+        local owner = tostring(stored.owner or ''):lower()
+        if owner ~= '' and owner == wanted then
+            matches[#matches + 1] = stored
+        end
+    end
+    table.sort(matches, function(a, b)
+        return tostring(a.plate or '') < tostring(b.plate or '')
+    end)
+    if matches[1] then
+        return Documents.HydrateVehicle(matches[1], matches[1])
+    end
+    return nil
+end
+
 RegisterNetEvent('delib_mdt:server:documents', function(person, vehicle, seat)
     local src = source
     local store = Store.Data()
+    vehicle = vehicleForDocuments(store, person, vehicle)
     person = Registry.EnsurePerson(store, person, vehicle) or person
     if vehicle and vehicle.plate then
         Registry.RememberVehicle(store, vehicle)
+        vehicle = Documents.HydrateVehicle(vehicle, Registry.GetVehicle(store, vehicle.plate))
     end
     Store.MarkDirty()
     local cards = Documents.BuildCards(person, vehicle)
