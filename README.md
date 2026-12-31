@@ -21,7 +21,7 @@ ensure DELIB_MDT
 
 Sit in an emergency vehicle.
 
-- **Compact patrol monitor:** a dedicated ~540 px Toughbook readout in the bottom-right corner with crisp 13–15 px text. It shows unit/status, the active call, live LPR, and quick actions (`En Route`, `On Scene`, `Traffic Stop`, `Clear / Avail`, `Req Backup`). Hold `F11` to interact. `Alt+F11` expands it even while the interaction wheel has Left Alt disabled. The docked radar slides up above the bezel when radar is on.
+- **Compact patrol monitor:** a dedicated ~540 px Toughbook readout in the bottom-right corner with crisp 13–15 px text. It shows unit/status, the active call, live LPR, and quick actions (`En Route`, `On Scene`, `Traffic Stop`, `Clear / Avail`, `Req Backup`). Hold `F11` to interact. `Alt+F11` expands it even while the interaction wheel has Left Alt disabled. The docked radar slides up above the bezel when radar is on. The default fly-up is a slim one-row strip; Settings can switch `radarStyle` back to the full table.
 - **Full workspace:** the expanded 3-column Toughbook is unchanged. `F11` closes it back to compact. Tabs: `F7` Dispatch, `F5` Lookup, `F6` Records, `F8` Map.
 - **LPR lock:** `L` holds the front plate after it leaves view.
 - **ID / documents card:** San Andreas driver license / ID stays up until `\` (backslash). The card never takes NUI focus or player controls. Driver documents cycle with Left/Right arrows; `<` / `>` and drag work while the expanded MDT is open.
@@ -66,7 +66,7 @@ lua5.4 tests/run_tests.lua
 node --check html/app.js
 ```
 
-Open `html/index.html?preview=dispatch` (or `compact`, `radar`, `lookup`, `records`, `incident`, `map`, `id`, `docs`) in a browser to preview the NUI.
+Open `html/index.html?preview=dispatch` (or `compact`, `radar`, `radar-full`, `lookup`, `records`, `incident`, `map`, `id`, `docs`) in a browser to preview the NUI.
 
 ## Credits
 

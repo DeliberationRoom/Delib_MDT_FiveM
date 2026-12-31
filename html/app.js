@@ -33,6 +33,7 @@
     lprHit: false,
     callLog: [],
     lprAlerts: {},
+    settings: { radarStyle: 'slim' },
   };
 
   const hud = {
@@ -42,7 +43,7 @@
     inVehicle: false,
     location: { postal: '8047', street: 'Innocence Blvd', describe: 'Postal 8047, Innocence Blvd', x: 24.5, y: -1345.6 },
     lpr: { front: '', rear: '', frontOn: true, rearOn: true, locked: false, chip: 'SCANNING', frontAlerts: [], rearAlerts: [] },
-    radar: { visible: false, on: false, locked: false, patrol: 0, limit: 35, frontText: '---', rearText: '---', frontFastText: '---', rearFastText: '---' },
+    radar: { visible: false, on: false, locked: false, lockedAntenna: '', patrol: 0, limit: 35, frontText: '---', rearText: '---', frontFastText: '---', rearFastText: '---' },
     card: null,
     documents: null,
     docIndex: 1,
@@ -61,6 +62,7 @@
   let mapBound = false;
   let mdtScale = 0.46;
   let brightness = 1;
+  let radarStyle = 'slim';
   let lprHistoryOpen = false;
   let moreStatus = false;
 
@@ -175,19 +177,20 @@
       { plate: '22HOT001', vehicle: 'oracle', camera: 'REAR', alerts: ['HOTLIST', 'UNINSURED'], time: '01:13:40' },
     ];
     hud.lpr = { front: '91XYZ777', rear: '22HOT001', frontOn: true, rearOn: true, locked: false, chip: 'HIT', frontAlerts: ['STOLEN', 'WANTED'], rearAlerts: ['HOTLIST'] };
-    hud.radar = { visible: true, on: true, locked: true, patrol: 42, limit: 35, frontText: '58', rearText: '---', frontFastText: '63', rearFastText: '---' };
+    hud.radar = { visible: true, on: true, locked: true, lockedAntenna: 'front', patrol: 42, limit: 35, frontText: '58', rearText: '---', frontFastText: '63', rearFastText: '---' };
+    state.settings = { radarStyle: preview === 'radar-full' ? 'full' : 'slim' };
     state.availableCalls = [
       { type: 'Traffic Collision', location: 'Postal 8047, Innocence Blvd', meta: 'BOARD' },
       { type: 'Suspicious Vehicle', location: 'Postal 8122, Grove St', meta: 'BOARD' },
     ];
     state.offeredCall = null;
-    hud.monitorVisible = preview === 'monitor' || preview === 'popup' || preview === 'compact' || preview === 'radar';
-    hud.expanded = preview && preview !== 'monitor' && preview !== 'popup' && preview !== 'compact' && preview !== 'radar' && preview !== 'id' && preview !== 'docs';
+    hud.monitorVisible = preview === 'monitor' || preview === 'popup' || preview === 'compact' || preview === 'radar' || preview === 'radar-full';
+    hud.expanded = preview && preview !== 'monitor' && preview !== 'popup' && preview !== 'compact' && preview !== 'radar' && preview !== 'radar-full' && preview !== 'id' && preview !== 'docs';
     hud.workspaceOpen = hud.expanded || hud.monitorVisible;
     hud.inVehicle = true;
     hud.cardSeat = 'DRIVER';
     hud.cardInteractive = false;
-    if (preview === 'radar' || preview === 'compact') {
+    if (preview === 'radar' || preview === 'radar-full' || preview === 'compact') {
       hud.radar.visible = true;
       hud.radar.on = true;
     }
@@ -394,18 +397,10 @@
     document.documentElement.style.setProperty('--brightness', String(brightness));
     const radar = hud.radar || {};
     const showRadar = !hud.expanded && hud.inVehicle !== false && !!radar.on;
+    applyRadarStyle();
     show($('radar-dock'), showRadar);
     $('radar-dock').classList.toggle('up', showRadar);
-    $('radar-lock').textContent = radar.locked ? 'LOCKED' : 'READY';
-    $('radar-lock').classList.toggle('locked', !!radar.locked);
-    $('radar-front').textContent = radar.frontText || '---';
-    $('radar-rear').textContent = radar.rearText || '---';
-    $('radar-front-fast').textContent = radar.frontFastText || '---';
-    $('radar-rear-fast').textContent = radar.rearFastText || '---';
-    $('radar-patrol').textContent = radar.patrol || 0;
-    $('radar-limit').textContent = radar.limit || 35;
-    if ($('radar-front-limit')) $('radar-front-limit').textContent = radar.limit || 35;
-    if ($('radar-rear-limit')) $('radar-rear-limit').textContent = radar.limit || 35;
+    renderRadar(radar);
     $('rail-officer').textContent = (state.officer.department || 'LSPD') + ' | UNIT ' + (state.officer.unit || '923');
     $('top-officer-name').textContent = (state.officer.name || 'Jack Villa') + ' · ' + (state.officer.badge || '923');
     $('top-duty').textContent = dutyLabel(state.duty);
@@ -414,6 +409,81 @@
     renderCompact();
     reportDockMetrics();
     reportDockRects();
+  }
+
+  function normalizeRadarStyle(value) {
+    return value === 'full' ? 'full' : 'slim';
+  }
+
+  function applyRadarStyle(next) {
+    if (next != null) radarStyle = normalizeRadarStyle(next);
+    else if (state.settings && state.settings.radarStyle) radarStyle = normalizeRadarStyle(state.settings.radarStyle);
+    const dock = $('radar-dock');
+    if (!dock) return;
+    dock.classList.toggle('radar-style-slim', radarStyle !== 'full');
+    dock.classList.toggle('radar-style-full', radarStyle === 'full');
+    document.querySelectorAll('[data-radar-style]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.radarStyle === radarStyle);
+    });
+  }
+
+  function radarNumber(value) {
+    const n = Number(value);
+    return Number.isFinite(n) ? n : 0;
+  }
+
+  function overLimitClass(speed, limit) {
+    if (speed <= 0 || speed <= limit) return '';
+    return speed >= limit + 15 ? 'over-hard' : 'over';
+  }
+
+  function lockedAntennaOf(radar) {
+    if (!radar || !radar.locked) return '';
+    if (radar.lockedAntenna === 'front' || radar.lockedAntenna === 'rear') return radar.lockedAntenna;
+    return radarNumber(radar.frontText) >= radarNumber(radar.rearText) ? 'front' : 'rear';
+  }
+
+  function paintRadarSpeed(el, text, limit) {
+    if (!el) return;
+    el.textContent = text;
+    const cls = overLimitClass(radarNumber(text), limit);
+    el.classList.toggle('over', cls === 'over');
+    el.classList.toggle('over-hard', cls === 'over-hard');
+  }
+
+  function renderRadar(radar) {
+    const limit = radarNumber(radar.limit) || 35;
+    const lockedAntenna = lockedAntennaOf(radar);
+    $('radar-lock').textContent = radar.locked ? 'LOCKED' : 'READY';
+    $('radar-lock').classList.toggle('locked', !!radar.locked);
+    paintRadarSpeed($('radar-front'), radar.frontText || '---', limit);
+    paintRadarSpeed($('radar-rear'), radar.rearText || '---', limit);
+    $('radar-front-fast').textContent = radar.frontFastText || '---';
+    $('radar-rear-fast').textContent = radar.rearFastText || '---';
+    $('radar-patrol').textContent = radar.patrol || 0;
+    $('radar-limit').textContent = limit;
+    if ($('radar-front-limit')) $('radar-front-limit').textContent = limit;
+    if ($('radar-rear-limit')) $('radar-rear-limit').textContent = limit;
+    if ($('radar-full-front')) $('radar-full-front').classList.toggle('locked', lockedAntenna === 'front');
+    if ($('radar-full-rear')) $('radar-full-rear').classList.toggle('locked', lockedAntenna === 'rear');
+
+    paintRadarSpeed($('radar-slim-front-target'), radar.frontText || '---', limit);
+    paintRadarSpeed($('radar-slim-rear-target'), radar.rearText || '---', limit);
+    $('radar-slim-front-fast').textContent = radar.frontFastText || '---';
+    $('radar-slim-rear-fast').textContent = radar.rearFastText || '---';
+    $('radar-slim-patrol').textContent = radar.patrol || 0;
+    $('radar-slim-limit').textContent = limit;
+    $('radar-slim-front').classList.toggle('locked', lockedAntenna === 'front');
+    $('radar-slim-rear').classList.toggle('locked', lockedAntenna === 'rear');
+    show($('radar-slim-front-lock'), lockedAntenna === 'front');
+    show($('radar-slim-rear-lock'), lockedAntenna === 'rear');
+    const dot = $('radar-status-dot');
+    const status = radar.locked ? 'LOCKED' : (radar.on ? 'XMIT' : 'READY');
+    dot.classList.toggle('ready', status === 'READY');
+    dot.classList.toggle('xmit', status === 'XMIT');
+    dot.classList.toggle('locked', status === 'LOCKED');
+    dot.title = status;
+    dot.setAttribute('aria-label', status);
   }
 
   function lprWarningText() {
@@ -1125,6 +1195,7 @@
     renderRecords();
     renderDispatch();
     if (state.tab === 'map') renderMap();
+    applyRadarStyle();
     renderCard();
     const now = new Date();
     $('top-clock').textContent = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
@@ -1473,6 +1544,14 @@
   });
   $('btn-postal').addEventListener('click', () => nui('gotoPostal', { code: $('postal-q').value }));
   $('btn-save-officer').addEventListener('click', () => nui('saveOfficer', { name: $('set-name').value, unit: $('set-unit').value, department: $('set-dept').value, badge: $('set-badge').value }));
+  document.querySelectorAll('[data-radar-style]').forEach((btn) => btn.addEventListener('click', () => {
+    const next = normalizeRadarStyle(btn.dataset.radarStyle);
+    state.settings = Object.assign({}, state.settings || {}, { radarStyle: next });
+    applyRadarStyle(next);
+    lastDockRadarHeight = null;
+    nui('saveSettings', { radarStyle: next });
+    render();
+  }));
   $('card-close').addEventListener('click', () => { hud.card = null; hud.documents = null; nui('dismissCard'); renderCard(); });
   $('doc-prev').addEventListener('click', () => {
     if (!hud.documents) return;
@@ -1526,12 +1605,12 @@
 
   window.addEventListener('message', (event) => {
     const data = event.data || {};
-    if (data.action === 'open') { hud.workspaceOpen = true; hud.expanded = data.expanded !== false; if (data.state) Object.assign(state, data.state); setTab(data.tab || state.tab || 'dispatch'); }
+    if (data.action === 'open') { hud.workspaceOpen = true; hud.expanded = data.expanded !== false; if (data.state) Object.assign(state, data.state); applyRadarStyle(); setTab(data.tab || state.tab || 'dispatch'); }
     if (data.action === 'close') { hud.workspaceOpen = false; hud.expanded = false; hud.monitorVisible = false; render(); }
-    if (data.action === 'compact') { hud.workspaceOpen = true; hud.expanded = false; hud.monitorVisible = true; if (data.state) Object.assign(state, data.state); if (data.tab) setTab(data.tab); else render(); }
+    if (data.action === 'compact') { hud.workspaceOpen = true; hud.expanded = false; hud.monitorVisible = true; if (data.state) Object.assign(state, data.state); applyRadarStyle(); if (data.tab) setTab(data.tab); else render(); }
     if (data.action === 'tab') setTab(data.tab);
-    if (data.action === 'state') { Object.assign(state, data.state || {}); render(); }
-    if (data.action === 'hud') { Object.assign(hud, data); if (data.officer) state.officer = data.officer; if (data.duty) state.duty = data.duty; if (data.activeCall !== undefined) state.activeCall = data.activeCall; render(); }
+    if (data.action === 'state') { Object.assign(state, data.state || {}); applyRadarStyle(); render(); }
+    if (data.action === 'hud') { Object.assign(hud, data); if (data.officer) state.officer = data.officer; if (data.duty) state.duty = data.duty; if (data.activeCall !== undefined) state.activeCall = data.activeCall; if (data.radarStyle) { state.settings = Object.assign({}, state.settings || {}, { radarStyle: data.radarStyle }); applyRadarStyle(data.radarStyle); } render(); }
     if (data.action === 'searchResult') { lookup = data.result || lookup; renderLookup(); }
     if (data.action === 'runPlatePending') {
       if ($('lookup-q')) $('lookup-q').value = data.plate || '';

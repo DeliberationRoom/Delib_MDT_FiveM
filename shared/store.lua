@@ -160,3 +160,30 @@ function StoreLogic.SaveOfficer(store, owner, profile)
     current.unit = profile.unit or current.unit
     return current
 end
+
+function StoreLogic.RadarStyle(value)
+    if value == 'full' then
+        return 'full'
+    end
+    return 'slim'
+end
+
+function StoreLogic.PlayerSettings(store, owner)
+    store.settings = store.settings or {}
+    local key = tostring(owner or 'default')
+    local current = store.settings[key]
+    if type(current) ~= 'table' then
+        current = {}
+        store.settings[key] = current
+    end
+    current.radarStyle = StoreLogic.RadarStyle(current.radarStyle)
+    return current
+end
+
+function StoreLogic.SavePlayerSettings(store, owner, patch)
+    local current = StoreLogic.PlayerSettings(store, owner)
+    if type(patch) == 'table' and patch.radarStyle ~= nil then
+        current.radarStyle = StoreLogic.RadarStyle(patch.radarStyle)
+    end
+    return current
+end
