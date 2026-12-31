@@ -1475,10 +1475,114 @@ local function loadInto(env, rel)
     local chunk, err = loadfile(root .. '/' .. rel, 't', env)
     assertTrue(chunk ~= nil, rel .. ' failed to load: ' .. tostring(err))
     local ok, loadErr = pcall(chunk)
-    assertTrue(ok, rel .. ' crashed with os=nil: ' .. tostring(loadErr))
+    assertTrue(ok, rel .. ' crashed: ' .. tostring(loadErr))
+end
+
+local function runtimeSandbox(opts)
+    opts = opts or {}
+    local env = {
+        DelibMdt = {},
+        GetGameTimer = opts.gameTimer or function()
+            return 15000
+        end,
+    }
+    env.print = function(msg)
+        env._prints = env._prints or {}
+        env._prints[#env._prints + 1] = tostring(msg)
+    end
+    if opts.os == false then
+        env.os = nil
+    else
+        env.os = os
+    end
+    if opts.duplicity ~= nil then
+        env.IsDuplicityVersion = function()
+            return opts.duplicity
+        end
+    end
+    if opts.cloudTime ~= nil then
+        env.GetCloudTimeAsInt = function()
+            return opts.cloudTime
+        end
+    end
+    setmetatable(env, {
+        __index = function(_, key)
+            if key == 'os' or key == 'GetCloudTimeAsInt' or key == 'IsDuplicityVersion' or key == 'GetGameTimer' then
+                return rawget(env, key)
+            end
+            return _G[key]
+        end,
+    })
+    env._G = env
+    return env
+end
+
+local function loadShared(env)
+    for i = 1, #SHARED_LOAD_ORDER do
+        loadInto(env, SHARED_LOAD_ORDER[i])
+    end
+end
+
+local function exerciseClockModules(env, label)
+    local Time = env.DelibTime
+    local Records = env.DelibMdt.Records
+    local Registry = env.DelibMdt.Registry
+    local Documents = env.DelibMdt.Documents
+    local IdCard = env.DelibMdt.IdCard
+    local Handover = env.DelibMdt.Handover
+    local Remember = env.DelibMdt.Remember
+    local StoreLogic = env.DelibMdt.StoreLogic
+    local Cases = env.DelibMdt.Cases
+    assertTrue(Time ~= nil, label .. ' DelibTime missing')
+
+    local now = Time.now()
+    assertTrue(type(now) == 'number' and now > 0, label .. ' now=' .. tostring(now))
+    local dated = Time.date('%Y-%m-%d %H:%M:%S')
+    assertTrue(type(dated) == 'string' and dated:match('^%d%d%d%d%-%d%d%-%d%d %d%d:%d%d:%d%d$') ~= nil, label .. ' date=' .. tostring(dated))
+    local stamp = Records.Stamp()
+    assertTrue(stamp:match('^%d%d%d%d%-%d%d%-%d%d %d%d:%d%d:%d%d$') ~= nil, label .. ' Records.Stamp=' .. tostring(stamp))
+    assertTrue(Records.Year() >= 2020, label .. ' Records.Year')
+
+    local store = StoreLogic.Empty()
+    local person = Registry.RememberPerson(store, { name = 'Marcus Hale', license = 'Valid', dob = '1988-04-12' })
+    assertTrue(type(person.rememberedAt) == 'number' and person.rememberedAt > 0, label .. ' rememberedAt')
+    local vehicle = Registry.RememberVehicle(store, { plate = '46ABC123', owner = 'Marcus Hale', model = 'sultan' })
+    assertTrue(type(vehicle.rememberedAt) == 'number' and vehicle.rememberedAt > 0, label .. ' vehicle rememberedAt')
+
+    local expiry = Documents.Expiry(nil, false, 'clock-seed')
+    assertTrue(expiry:match('^%d%d%d%d%-%d%d%-%d%d$') ~= nil, label .. ' expiry=' .. tostring(expiry))
+    local cards = Documents.BuildCards(
+        { name = 'Elena Ruiz', dob = '1994-11-03', gender = 'Female', license = 'Suspended', licenseNumber = 'E1234567' },
+        { plate = '91XYZ777', model = 'buffalo', color = 'RED', owner = 'Elena Ruiz', registration = 'Expired', insurance = 'Uninsured' }
+    )
+    assertEqual(#cards, 3, label .. ' document cards')
+
+    local card = IdCard.Build({ name = 'Marcus Hale', dob = '1988-04-12', gender = 'Male', license = 'Valid', licenseExpiry = expiry })
+    assertEqual(card.title, 'DRIVER LICENSE', label .. ' id card title')
+    assertTrue(type(card.expiry) == 'string' and card.expiry ~= '', label .. ' id expiry')
+    assertTrue(type(IdCard.Expired({ license = 'Valid', licenseExpiry = expiry }, true)) == 'boolean', label .. ' IdCard.Expired')
+
+    local pending = Handover.Register({}, { handle = 7, name = 'Marcus Hale', type = 'Citation', number = 'CIT-1' })
+    assertEqual(#pending, 1, label .. ' handover')
+    assertTrue(Handover.Find(pending, 7, 'Marcus Hale') ~= nil, label .. ' handover find')
+
+    Remember.Apply(store, { people = { { name = 'Elena Ruiz', license = 'Suspended' } }, vehicles = { { plate = '91XYZ777', owner = 'Elena Ruiz' } } })
+    StoreLogic.LogTow(store, { plate = '46ABC123', model = 'sultan' })
+
+    local citation = Records.Save(store, {
+        recordType = 'Citation',
+        subject = 'Marcus Hale',
+        charges = { { name = 'Red light violation', fine = 150 } },
+    }, env.Config.DefaultOfficer)
+    assertTrue(citation ~= nil and citation.createdAt ~= nil, label .. ' citation save')
+    local finding = Cases.AddFinding(store, citation.caseNumber, 'Clock', 'server/client time ok')
+    assertTrue(finding ~= nil, label .. ' case finding')
 end
 
 test('client DelibTime matches os.date UTC for fixed timestamps', function()
+    local env = runtimeSandbox({ os = false, duplicity = false, cloudTime = NOW })
+    loadInto(env, 'shared/time.lua')
+    local Time = env.DelibTime
     local stamps = {
         0,
         1,
@@ -1503,9 +1607,9 @@ test('client DelibTime matches os.date UTC for fixed timestamps', function()
         local stamp = stamps[i]
         for j = 1, #formats do
             local fmt = formats[j]
-            assertEqual(DelibTime.date(fmt, stamp), os.date('!' .. fmt, stamp), fmt .. ' @ ' .. stamp)
+            assertEqual(Time.date(fmt, stamp), os.date('!' .. fmt, stamp), fmt .. ' @ ' .. stamp)
         end
-        local clientT = DelibTime.date('!*t', stamp)
+        local clientT = Time.date('!*t', stamp)
         local utcT = os.date('!*t', stamp)
         assertEqual(clientT.year, utcT.year, 'year @ ' .. stamp)
         assertEqual(clientT.month, utcT.month, 'month @ ' .. stamp)
@@ -1515,12 +1619,12 @@ test('client DelibTime matches os.date UTC for fixed timestamps', function()
         assertEqual(clientT.sec, utcT.sec, 'sec @ ' .. stamp)
         assertEqual(clientT.wday, utcT.wday, 'wday @ ' .. stamp)
         assertEqual(clientT.yday, utcT.yday, 'yday @ ' .. stamp)
-        local starT = DelibTime.date('*t', stamp)
+        local starT = Time.date('*t', stamp)
         assertEqual(starT.year, utcT.year)
         assertEqual(starT.month, utcT.month)
         assertEqual(starT.day, utcT.day)
-        assertEqual(DelibTime.isoDate(stamp), os.date('!%Y-%m-%d', stamp))
-        local rebuilt = DelibTime.time({
+        assertEqual(Time.isoDate(stamp), os.date('!%Y-%m-%d', stamp))
+        local rebuilt = Time.time({
             year = utcT.year,
             month = utcT.month,
             day = utcT.day,
@@ -1530,6 +1634,7 @@ test('client DelibTime matches os.date UTC for fixed timestamps', function()
         })
         assertEqual(rebuilt, stamp, 'round-trip @ ' .. stamp)
     end
+    assertEqual(Time.now(), NOW)
 end)
 
 test('shared and client modules format documents with os=nil', function()
@@ -1631,6 +1736,77 @@ test('shared and client Lua never index os', function()
     for i = 1, #client do
         scan(client[i])
     end
+end)
+
+test('server DelibTime uses os when IsDuplicityVersion is true and GetCloudTimeAsInt is absent', function()
+    local env = runtimeSandbox({ os = true, duplicity = true })
+    assertTrue(env.GetCloudTimeAsInt == nil, 'server sandbox must not expose GetCloudTimeAsInt')
+    loadShared(env)
+    local before = os.time()
+    local now = env.DelibTime.now()
+    local after = os.time()
+    assertTrue(now >= before and now <= after, 'server now should come from os.time')
+    exerciseClockModules(env, 'server')
+end)
+
+test('server DelibTime accepts FiveM BOOL 1 from IsDuplicityVersion', function()
+    local env = runtimeSandbox({ os = true, duplicity = 1 })
+    assertTrue(env.GetCloudTimeAsInt == nil, 'server sandbox must not expose GetCloudTimeAsInt')
+    loadShared(env)
+    exerciseClockModules(env, 'server-bool-1')
+end)
+
+test('server DelibTime falls back to os when IsDuplicityVersion is missing at load', function()
+    local env = runtimeSandbox({ os = true })
+    loadInto(env, 'shared/time.lua')
+    env.IsDuplicityVersion = function()
+        return true
+    end
+    for i = 2, #SHARED_LOAD_ORDER do
+        loadInto(env, SHARED_LOAD_ORDER[i])
+    end
+    exerciseClockModules(env, 'server-late-native')
+end)
+
+test('client DelibTime uses GetCloudTimeAsInt with os=nil', function()
+    local env = runtimeSandbox({ os = false, duplicity = false, cloudTime = NOW })
+    assertTrue(env.os == nil, 'client sandbox os must be nil')
+    loadShared(env)
+    assertEqual(env.DelibTime.now(), NOW)
+    exerciseClockModules(env, 'client')
+end)
+
+test('offline DelibTime uses os when natives are absent', function()
+    local env = runtimeSandbox({ os = true })
+    assertTrue(env.IsDuplicityVersion == nil)
+    assertTrue(env.GetCloudTimeAsInt == nil)
+    loadShared(env)
+    local before = os.time()
+    local now = env.DelibTime.now()
+    local after = os.time()
+    assertTrue(now >= before and now <= after, 'offline now should come from os.time')
+    exerciseClockModules(env, 'offline')
+end)
+
+test('DelibTime never hard-errors when clocks are missing', function()
+    local env = runtimeSandbox({
+        os = false,
+        gameTimer = function()
+            return 25000
+        end,
+    })
+    loadInto(env, 'shared/time.lua')
+    local ok, stamp = pcall(function()
+        return env.DelibTime.now()
+    end)
+    assertTrue(ok, 'fallback now must not SCRIPT ERROR: ' .. tostring(stamp))
+    assertEqual(stamp, 25)
+    local okDate, dated = pcall(function()
+        return env.DelibTime.date('%Y-%m-%d %H:%M:%S')
+    end)
+    assertTrue(okDate, 'fallback date must not SCRIPT ERROR: ' .. tostring(dated))
+    env.DelibTime.now()
+    assertEqual(#(env._prints or {}), 1, 'fallback warning must print once')
 end)
 
 print(('\n%d passed, %d failed'):format(passed, failed))
