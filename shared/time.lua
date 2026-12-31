@@ -1,12 +1,13 @@
 DelibMdt = DelibMdt or {}
 
 -- FiveM exposes the OS library on the server only. Shared and client code must use this helper.
-local SERVER = type(IsDuplicityVersion) == 'function' and IsDuplicityVersion() == true
-local osLib = SERVER and _G['os'] or nil
-
+-- Detect the runtime at call time: natives and BOOL results are not safe to latch at file load.
 local Time = {}
 DelibMdt.Time = Time
 DelibTime = Time
+
+local cachedOffset = 0
+local fallbackWarned = false
 
 local SECONDS_PER_DAY = 86400
 
@@ -123,22 +124,99 @@ local function formatUtc(fmt, stamp)
     end))
 end
 
+local function getOsLib()
+    local lib = os
+    if type(lib) ~= 'table' then
+        return nil
+    end
+    if type(lib.time) ~= 'function' or type(lib.date) ~= 'function' then
+        return nil
+    end
+    return lib
+end
+
+local function isServerRuntime()
+    local probe = IsDuplicityVersion
+    if probe == nil then
+        return false
+    end
+    local ok, value = pcall(probe)
+    if not ok then
+        return false
+    end
+    -- FiveM BOOL natives commonly return 1/0 rather than true/false.
+    return value == true or value == 1
+end
+
+local function gameTimerSeconds()
+    local native = GetGameTimer
+    if native == nil then
+        return 0
+    end
+    local ok, ms = pcall(native)
+    if ok and type(ms) == 'number' then
+        return ms // 1000
+    end
+    return 0
+end
+
+local function rememberStamp(stamp)
+    stamp = math.floor(tonumber(stamp) or 0)
+    cachedOffset = stamp - gameTimerSeconds()
+    return stamp
+end
+
+local function fallbackNow()
+    if not fallbackWarned then
+        fallbackWarned = true
+        print('[DELIB_MDT] DelibTime: no OS clock or GetCloudTimeAsInt; using GetGameTimer fallback')
+    end
+    return gameTimerSeconds() + cachedOffset
+end
+
+local function readCloudTime()
+    local native = GetCloudTimeAsInt
+    if native == nil then
+        return nil
+    end
+    local ok, stamp = pcall(native)
+    if ok and type(stamp) == 'number' then
+        return rememberStamp(stamp)
+    end
+    return nil
+end
+
+-- Call-time clock: server/os first, then client cloud time, then GetGameTimer.
+local function resolveOsLib()
+    local lib = getOsLib()
+    if isServerRuntime() and lib then
+        return lib
+    end
+    if lib then
+        return lib
+    end
+    return nil
+end
+
 function Time.now()
-    if SERVER then
-        return osLib.time()
+    local lib = resolveOsLib()
+    if lib then
+        return rememberStamp(lib.time())
     end
-    if type(GetCloudTimeAsInt) ~= 'function' then
-        error('GetCloudTimeAsInt is required on the FiveM client', 2)
+    local cloud = readCloudTime()
+    if cloud then
+        return cloud
     end
-    return GetCloudTimeAsInt()
+    return fallbackNow()
 end
 
 function Time.time(fields)
     if fields == nil then
         return Time.now()
     end
-    if SERVER then
-        return osLib.time(fields)
+    local lib = resolveOsLib()
+    if lib then
+        return lib.time(fields)
     end
     local year = tonumber(fields.year)
     local month = tonumber(fields.month)
@@ -157,11 +235,12 @@ function Time.date(fmt, stamp)
     if stamp == nil then
         stamp = Time.now()
     end
-    if SERVER then
+    local lib = resolveOsLib()
+    if lib then
         if fmt == nil then
-            return osLib.date()
+            return lib.date()
         end
-        return osLib.date(fmt, stamp)
+        return lib.date(fmt, stamp)
     end
     return formatUtc(fmt, stamp)
 end
