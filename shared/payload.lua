@@ -123,6 +123,8 @@ function Payload.CopyPerson(person, extras)
         license = clip(person.license, 24),
         licenseNumber = clip(person.licenseNumber or person.idNumber, 24),
         idNumber = clip(person.idNumber or person.licenseNumber, 24),
+        id = clip(person.id, 80),
+        seed = clip(person.seed, 80),
         licenseExpiry = clip(person.licenseExpiry, 16),
         address = clip(person.address, 96),
         wanted = person.wanted == true,
@@ -155,6 +157,9 @@ function Payload.CopyVehicle(vehicle, extras)
         model = clip(vehicle.model, 32),
         color = clip(vehicle.color, 24),
         owner = clip(vehicle.owner, 64),
+        ownerId = clip(vehicle.ownerId, 80),
+        ownerSeed = clip(vehicle.ownerSeed, 80),
+        seed = clip(vehicle.seed, 80),
         registration = clip(vehicle.registration, 24),
         insurance = clip(vehicle.insurance, 24),
         ownerLicense = clip(vehicle.ownerLicense, 24),
@@ -415,7 +420,7 @@ function Payload.DecorateSearch(store, result)
     for i = 1, math.min(#(result.vehicles or {}), Payload.MaxSearchVehicles) do
         local vehicle = result.vehicles[i]
         local hotlist = StoreLogic.OnHotlist(store, vehicle.plate)
-        local owner = vehicle.owner and Registry.GetPerson(store, vehicle.owner) or nil
+        local owner = (vehicle.ownerId and Registry.GetPersonById(store, vehicle.ownerId)) or (vehicle.owner and Registry.GetPerson(store, vehicle.owner)) or nil
         local copy = Payload.CopyVehicle(vehicle, {
             hotlist = hotlist,
             alerts = Lpr.FilterAlerts(Lpr.Alerts(vehicle, { hotlist = hotlist })),
@@ -423,7 +428,7 @@ function Payload.DecorateSearch(store, result)
         })
         if owner then
             copy.ownerLicense = copy.ownerLicense ~= '' and copy.ownerLicense or clip(owner.license, 24)
-            copy.ownerWanted = copy.ownerWanted or owner.wanted == true
+            copy.ownerWanted = owner.wanted == true or #(owner.warrants or {}) > 0
             copy.alerts = Lpr.FilterAlerts(Lpr.Alerts(copy, { hotlist = hotlist }))
         end
         vehicles[#vehicles + 1] = copy

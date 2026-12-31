@@ -84,6 +84,7 @@ function Registry.GeneratePerson(seed, isMale)
         address = string.format('%d %s, San Andreas', 100 + (h % 800), pick(STREETS, seed, 'st')),
         source = 'generated',
         seed = tostring(seed),
+        id = 'seed:' .. tostring(seed),
     }
 end
 
@@ -96,20 +97,103 @@ function Registry.GenerateVehicle(seed, ownerName)
     if h % 13 == 1 then registration = 'None' end
     if h % 11 == 0 then insurance = 'Expired' end
     if h % 11 == 1 then insurance = 'Uninsured' end
+    local ownerPerson = Registry.GeneratePerson(tostring(seed) .. ':owner')
+    if ownerName and ownerName ~= '' then
+        ownerPerson.name = ownerName
+    end
     return {
         plate = plate,
         model = pick(MODELS, seed, 'md'),
         color = pick(COLORS, seed, 'cl'),
-        owner = ownerName or Registry.GeneratePerson(seed .. ':owner').name,
+        owner = ownerPerson.name,
+        ownerId = ownerPerson.id,
+        ownerSeed = ownerPerson.seed,
         registration = registration,
         insurance = insurance,
         stolen = (h % 29) == 0,
-        ownerWanted = (h % 31) == 0,
-        ownerLicense = 'Valid',
+        ownerWanted = ownerPerson.wanted == true or #(ownerPerson.warrants or {}) > 0,
+        ownerLicense = ownerPerson.license,
         bolos = (h % 37) == 0 and { 'Armed robbery suspect vehicle' } or {},
         source = 'generated',
         seed = tostring(seed),
     }
+end
+
+function Registry.StableId(person)
+    if type(person) ~= 'table' then
+        return nil
+    end
+    if type(person.id) == 'string' and person.id ~= '' then
+        return person.id
+    end
+    if type(person.seed) == 'string' and person.seed ~= '' then
+        return 'seed:' .. person.seed
+    end
+    if type(person.licenseNumber) == 'string' and person.licenseNumber ~= '' then
+        return 'lic:' .. person.licenseNumber
+    end
+    local key = Registry.PersonKey(person.name)
+    if key == '' then
+        return nil
+    end
+    return 'name:' .. key
+end
+
+function Registry.NormalizePerson(person)
+    if type(person) ~= 'table' then
+        return nil
+    end
+    person.warrants = type(person.warrants) == 'table' and person.warrants or {}
+    person.wanted = person.wanted == true or #person.warrants > 0
+    person.parole = person.parole == true
+    person.probation = person.probation == true
+    person.id = Registry.StableId(person)
+    return person
+end
+
+local function indexPerson(store, person)
+    store.registryPeople = store.registryPeople or {}
+    store.registryPeopleByName = store.registryPeopleByName or {}
+    store.registryPeople[person.id] = person
+    if person.name then
+        local key = Registry.PersonKey(person.name)
+        local current = store.registryPeopleByName[key]
+        if not current or current == person.id or not store.registryPeople[current] then
+            store.registryPeopleByName[key] = person.id
+        end
+    end
+end
+
+function Registry.Migrate(store)
+    store = store or {}
+    local previous = store.registryPeople or {}
+    store.registryPeople = {}
+    store.registryPeopleByName = {}
+    for key, person in pairs(previous) do
+        if type(person) == 'table' and person.name then
+            if (not person.id or person.id == '') and type(key) == 'string' and key:find(':', 1, true) then
+                person.id = key
+            end
+            Registry.NormalizePerson(person)
+            local existingId = store.registryPeopleByName[Registry.PersonKey(person.name)]
+            local existing = existingId and store.registryPeople[existingId] or nil
+            if existing and existing.id ~= person.id then
+                -- Keep the fuller record when an old name key and a stable id describe the same person.
+                if #(person.warrants or {}) > #(existing.warrants or {}) or (person.dob and not existing.dob) then
+                    store.registryPeople[existing.id] = nil
+                    indexPerson(store, person)
+                end
+            else
+                indexPerson(store, person)
+            end
+        end
+    end
+    for _, vehicle in pairs(store.registryVehicles or {}) do
+        if type(vehicle) == 'table' and vehicle.owner then
+            Registry.EnsureOwner(store, vehicle)
+        end
+    end
+    return store
 end
 
 function Registry.RememberPerson(store, person)
@@ -117,14 +201,43 @@ function Registry.RememberPerson(store, person)
         return nil
     end
     store.registryPeople = store.registryPeople or {}
-    local key = Registry.PersonKey(person.name)
-    local existing = store.registryPeople[key] or {}
-    for k, v in pairs(person) do
-        existing[k] = v
+    store.registryPeopleByName = store.registryPeopleByName or {}
+    Registry.NormalizePerson(person)
+    local existing = (person.id and store.registryPeople[person.id]) or Registry.GetPerson(store, person.name)
+    if existing and existing.id and person.id and existing.id ~= person.id then
+        local existingNameId = tostring(existing.id):sub(1, 5) == 'name:'
+        local incomingNameId = tostring(person.id):sub(1, 5) == 'name:'
+        if not existingNameId and not incomingNameId and existing.seed and person.seed and existing.seed ~= person.seed then
+            existing = nil
+        end
     end
-    existing.name = person.name
+    if not existing then
+        existing = {}
+    elseif existing.id and store.registryPeople[existing.id] == existing and person.id and existing.id ~= person.id and tostring(existing.id):sub(1, 5) == 'name:' then
+        store.registryPeople[existing.id] = nil
+    end
+    local keepWarrants = existing.warrants
+    local keepWanted = existing.wanted
+    local incomingHasWarrants = type(person.warrants) == 'table' and (#person.warrants > 0 or person.wanted == true or person.source == 'generated' or person.seed)
+    for k, v in pairs(person) do
+        if v ~= nil and v ~= '' then
+            existing[k] = v
+        end
+    end
+    if not incomingHasWarrants and type(keepWarrants) == 'table' then
+        existing.warrants = keepWarrants
+        existing.wanted = keepWanted == true or #keepWarrants > 0
+    end
+    existing.name = person.name or existing.name
     existing.rememberedAt = person.rememberedAt or existing.rememberedAt or DelibTime.now()
-    store.registryPeople[key] = existing
+    Registry.NormalizePerson(existing)
+    local legacyKey = Registry.PersonKey(existing.name)
+    if legacyKey ~= '' and store.registryPeople[legacyKey] and store.registryPeople[legacyKey] ~= existing and store.registryPeople[legacyKey].name then
+        store.registryPeople[legacyKey] = nil
+    elseif legacyKey ~= '' and store.registryPeople[legacyKey] == existing then
+        store.registryPeople[legacyKey] = nil
+    end
+    indexPerson(store, existing)
     return existing
 end
 
@@ -132,6 +245,7 @@ function Registry.RememberVehicle(store, vehicle)
     if type(vehicle) ~= 'table' or not vehicle.plate then
         return nil
     end
+    Registry.Migrate(store)
     store.registryVehicles = store.registryVehicles or {}
     local key = Lookup.NormalizePlate(vehicle.plate)
     local existing = store.registryVehicles[key] or {}
@@ -141,10 +255,69 @@ function Registry.RememberVehicle(store, vehicle)
     existing.plate = key
     existing.rememberedAt = vehicle.rememberedAt or existing.rememberedAt or DelibTime.now()
     store.registryVehicles[key] = existing
-    if vehicle.owner then
-        Registry.RememberPerson(store, { name = vehicle.owner, license = vehicle.ownerLicense })
+    if vehicle.owner or vehicle.ownerId then
+        Registry.EnsureOwner(store, existing)
     end
     return existing
+end
+
+function Registry.EnsureOwner(store, vehicle)
+    if type(vehicle) ~= 'table' then
+        return nil
+    end
+    store.registryPeople = store.registryPeople or {}
+    local person = nil
+    if vehicle.ownerId and store.registryPeople[vehicle.ownerId] then
+        person = store.registryPeople[vehicle.ownerId]
+    end
+    if not person and vehicle.owner then
+        person = Registry.GetPerson(store, vehicle.owner)
+    end
+    if not person then
+        local seed = vehicle.ownerSeed or ((vehicle.seed or vehicle.plate or 'owner') .. ':owner')
+        person = Registry.GeneratePerson(seed)
+        if vehicle.owner and vehicle.owner ~= '' and person.name ~= vehicle.owner then
+            -- Stored owner name wins; warrants still come from the plate owner seed.
+            person.name = vehicle.owner
+        end
+        person = Registry.RememberPerson(store, person)
+    else
+        Registry.NormalizePerson(person)
+        if vehicle.ownerWanted and not person.wanted and #(person.warrants or {}) == 0 then
+            person.wanted = true
+            person.warrants = { 'Failure to appear' }
+            Registry.NormalizePerson(person)
+            indexPerson(store, person)
+        end
+    end
+    if not person then
+        return nil
+    end
+    vehicle.owner = person.name
+    vehicle.ownerId = person.id
+    vehicle.ownerSeed = person.seed or vehicle.ownerSeed
+    vehicle.ownerLicense = person.license or vehicle.ownerLicense
+    vehicle.ownerWanted = person.wanted == true or #(person.warrants or {}) > 0
+    return person
+end
+
+function Registry.EnsurePerson(store, person, vehicle)
+    Registry.Migrate(store)
+    if vehicle and (vehicle.plate or vehicle.owner) then
+        local stored = vehicle.plate and Registry.GetVehicle(store, vehicle.plate) or nil
+        local owner = Registry.EnsureOwner(store, stored or vehicle)
+        if owner and person and Registry.PersonKey(owner.name) == Registry.PersonKey(person.name) then
+            return owner
+        end
+    end
+    if type(person) ~= 'table' or not person.name then
+        return nil
+    end
+    local existing = (person.id and store.registryPeople[person.id]) or Registry.GetPerson(store, person.name)
+    if existing and (not person.seed or not existing.seed or existing.seed == person.seed or existing.id == person.id) then
+        return Registry.RememberPerson(store, person)
+    end
+    return Registry.RememberPerson(store, person)
 end
 
 function Registry.PeopleList(store)
@@ -165,8 +338,32 @@ function Registry.VehicleList(store)
     return list
 end
 
+function Registry.GetPersonById(store, id)
+    if not store or not id or id == '' then
+        return nil
+    end
+    return store.registryPeople and store.registryPeople[id] or nil
+end
+
 function Registry.GetPerson(store, name)
-    return store.registryPeople and store.registryPeople[Registry.PersonKey(name)] or nil
+    if not store or not name or name == '' then
+        return nil
+    end
+    local key = Registry.PersonKey(name)
+    local byName = store.registryPeopleByName and store.registryPeopleByName[key]
+    if byName and store.registryPeople and store.registryPeople[byName] then
+        return store.registryPeople[byName]
+    end
+    -- Legacy stores keyed people by uppercase name until Migrate runs.
+    if store.registryPeople and store.registryPeople[key] and store.registryPeople[key].name then
+        return store.registryPeople[key]
+    end
+    for _, person in pairs(store.registryPeople or {}) do
+        if type(person) == 'table' and Registry.PersonKey(person.name) == key then
+            return person
+        end
+    end
+    return nil
 end
 
 function Registry.GetVehicle(store, plate)
@@ -174,8 +371,18 @@ function Registry.GetVehicle(store, plate)
 end
 
 function Registry.Search(store, query, mode)
+    Registry.Migrate(store)
     local people, vehicles = {}, {}
     if Lookup.SearchesPeople(mode, query) then
+        local wanted = Lookup.NormalizeSpaces(query):lower()
+        if wanted ~= '' then
+            for _, vehicle in pairs(store.registryVehicles or {}) do
+                local owner = tostring(vehicle.owner or ''):lower()
+                if owner ~= '' and owner:find(wanted, 1, true) then
+                    Registry.EnsureOwner(store, vehicle)
+                end
+            end
+        end
         people = Lookup.MatchPeople(Registry.PeopleList(store), query)
     end
     if Lookup.SearchesPlates(mode, query) then

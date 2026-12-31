@@ -799,7 +799,11 @@
         incidentRecords().map((item) => '<option value="' + esc(item.id) + '"' + (editor.linkedIncidentId === item.id ? ' selected' : '') + '>' + esc(item.recordNumber) + ' · ' + esc(item.subject || item.summary || '') + '</option>').join('') +
         '</select></div>' : '') +
       '<div class="btn-row wrap"><div class="options-wrap"><button id="btn-options" type="button">OPTIONS</button>' + optionsMenuHtml() + '</div>' +
-      '<button id="btn-save-record" class="primary" type="button">SAVE</button><button id="btn-cancel-editor" type="button">Cancel</button></div>' +
+      '<button id="btn-save-record" class="primary" type="button">SAVE</button>' +
+      ((editor.recordType === 'Citation' || editor.recordType === 'Warning' || editor.recordType === 'Incident report')
+        ? '<button id="btn-save-print-record" class="primary" type="button">Save and Print</button>'
+        : '') +
+      '<button id="btn-cancel-editor" type="button">Cancel</button></div>' +
       '<textarea id="ed-narrative" placeholder="Narrative">' + esc(editor.narrative || '') + '</textarea>';
     box.querySelectorAll('input, textarea, select').forEach((field) => {
       field.addEventListener('input', () => {
@@ -1267,17 +1271,18 @@
     $('top-clock').textContent = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
   }
 
+  // Matches Delib-Police-Computer PrintSounds: play the full recording once, no loop.
+  // Default volume is SoundVolume 1.0 * PrintSoundVolume 0.4.
+  const PRINT_SOUND_VOLUME = 0.4;
+  let printAudio = null;
   function playPrint() {
     try {
-      const ctx = new (window.AudioContext || window.webkitAudioContext)();
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'square';
-      osc.frequency.value = 180;
-      gain.gain.value = 0.04;
-      osc.connect(gain); gain.connect(ctx.destination);
-      osc.start();
-      setTimeout(() => { osc.stop(); ctx.close(); }, 180);
+      if (printAudio && !printAudio.paused && !printAudio.ended) return;
+      printAudio = new Audio('sounds/printer.ogg');
+      printAudio.loop = false;
+      printAudio.volume = PRINT_SOUND_VOLUME;
+      const started = printAudio.play();
+      if (started && started.catch) started.catch(() => {});
     } catch (e) {}
   }
 
@@ -1330,15 +1335,25 @@
     }
   }
 
-  function saveEditor() {
+  function saveEditor(printNow) {
     if (!editor) return null;
     syncEditorFields();
     ensureEditorId();
     editor.fine = chargeTotal(editor.charges);
     if (editor.recordType === 'Incident report') editor.attachedArrestIds = editor.attachedArrestIds || [];
     if (editor.recordType === 'Arrest report') editor.linkedIncidentId = editor.linkedIncidentId || '';
-    nui('saveRecord', { record: editor });
-    if (!inGame) return persistLocalRecord(editor);
+    if (printNow) editor.printNow = true;
+    else delete editor.printNow;
+    nui('saveRecord', { record: editor, printNow: !!printNow });
+    if (!inGame) {
+      const saved = persistLocalRecord(editor);
+      if (printNow) {
+        saved.printed = true;
+        saved.printedAt = saved.createdAt || '';
+        playPrint();
+      }
+      return saved;
+    }
     return editor;
   }
 
@@ -1501,10 +1516,13 @@
       return;
     }
     if (t.dataset.paper) {
-      nui('handPaperworkItem', { id: t.dataset.paper, name: t.dataset.recipient || '', handle: Number(t.dataset.handle) || 0 });
+      nui('handPaperworkItem', { id: t.dataset.paper, name: t.dataset.recipient || '', handle: Number(t.dataset.handle) || 0, subjectId: t.dataset.recipientId || '' });
       return;
     }
-    if (t.dataset.print) nui('printRecord', { id: t.dataset.print });
+    if (t.dataset.print) {
+      nui('printRecord', { id: t.dataset.print });
+      if (!inGame) playPrint();
+    }
     if (t.dataset.court) nui('court', { id: t.dataset.court });
     if (t.dataset.edit) {
       const rec = findRecord(t.dataset.edit);
@@ -1590,8 +1608,8 @@
     if (!editor) return;
     const t = ev.target;
     if (t.id === 'btn-cancel-editor') { editor = null; optionsOpen = false; $('record-editor').dataset.open = ''; renderEditor(true); }
-    if (t.id === 'btn-save-record') {
-      saveEditor();
+    if (t.id === 'btn-save-record' || t.id === 'btn-save-print-record') {
+      saveEditor(t.id === 'btn-save-print-record');
       if (!inGame) {
         editor = null;
         $('record-editor').dataset.open = '';
@@ -1749,7 +1767,7 @@
     if (data.action === 'paperwork') {
       const items = data.items || [];
       $('paperwork-recipient').textContent = data.recipient ? ('For ' + data.recipient) : 'Select a document';
-      $('paperwork-list').innerHTML = items.map((item) => '<button type="button" data-paper="' + esc(item.id) + '" data-recipient="' + esc(data.recipient || '') + '"><b>' + esc(item.recordType) + '</b> · ' + esc(item.recordNumber || '') + '<div class="muted">' + esc(item.subject || '') + ' · ' + esc(item.summary || '') + '</div></button>').join('') || '<div class="muted">' + esc(data.message || 'No printed paperwork for this person.') + '</div>';
+      $('paperwork-list').innerHTML = items.map((item) => '<button type="button" data-paper="' + esc(item.id) + '" data-recipient="' + esc(data.recipient || '') + '" data-recipient-id="' + esc(data.recipientId || '') + '" data-handle="' + esc(data.handle || 0) + '"><b>' + esc(item.recordType) + '</b> · ' + esc(item.recordNumber || '') + '<div class="muted">' + esc(item.subject || '') + ' · ' + esc(item.summary || '') + '</div></button>').join('') || '<div class="muted">' + esc(data.message || 'No printed paperwork for this person.') + '</div>';
       show($('paperwork-picker'), true);
     }
     if (data.action === 'paperworkDone') show($('paperwork-picker'), false);

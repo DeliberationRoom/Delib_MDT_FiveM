@@ -176,8 +176,8 @@ RegisterNetEvent('delib_mdt:server:runPlate', function(plate, inVehicle)
     push(src)
 end)
 
-local function paperworkItems(store, officer, recipientName)
-    local ready = Handover.ListReady(store, officer, recipientName)
+local function paperworkItems(store, officer, recipient)
+    local ready = Handover.ListReady(store, officer, recipient)
     local items = {}
     for i = 1, #ready do
         local record = ready[i]
@@ -197,12 +197,13 @@ RegisterNetEvent('delib_mdt:server:listPaperwork', function(recipient)
     recipient = recipient or {}
     local store = Store.Data()
     local officer = Store.Officer(src)
-    local items = paperworkItems(store, officer, recipient.name)
+    local items = paperworkItems(store, officer, recipient)
     TriggerClientEvent('delib_mdt:client:paperworkList', src, {
         items = items,
         recipient = recipient.name or '',
+        recipientId = recipient.id or '',
         handle = recipient.handle or 0,
-        message = #items == 0 and 'No printed warnings, citations, or incident reports for this person.' or nil,
+        message = #items == 0 and Handover.EmptyMessage(store, officer, recipient) or nil,
     })
 end)
 
@@ -214,16 +215,16 @@ RegisterNetEvent('delib_mdt:server:handPaperwork', function(recipient)
     local record = nil
     if recipient.id and recipient.id ~= '' then
         record = Records.Find(store, recipient.id)
-        if not Handover.IsReady(record, officer, recipient.name) then
+        if not Handover.IsReady(record, officer, recipient) then
             record = nil
         end
     else
-        record = Handover.LatestReady(store, officer, nil, recipient.name)
+        record = Handover.LatestReady(store, officer, nil, recipient)
     end
     if not record then
         TriggerClientEvent('delib_mdt:client:handPaperworkResult', src, {
             ok = false,
-            message = 'Print a citation, warning, or incident report for this person first.',
+            message = Handover.EmptyMessage(store, officer, recipient),
         })
         return
     end
@@ -283,11 +284,55 @@ RegisterNetEvent('delib_mdt:server:search', function(query, mode, nearbyVehicles
     push(src)
 end)
 
+local function stampSubject(store, record)
+    if type(record) ~= 'table' then
+        return
+    end
+    local subject = record.subject
+    if (not subject or subject == '') and type(record.suspect) == 'table' then
+        subject = record.suspect.name
+    end
+    local person = subject and Registry.GetPerson(store, subject) or nil
+    if not person and subject then
+        for _, candidate in pairs(store.registryPeople or {}) do
+            if type(candidate) == 'table' and Handover.NamesMatch(candidate.name, subject) then
+                person = candidate
+                break
+            end
+        end
+    end
+    if person then
+        record.subjectId = record.subjectId or person.id
+        if type(record.suspect) == 'table' and (not record.suspect.id or record.suspect.id == '') then
+            record.suspect.id = person.id
+        end
+    end
+end
+
+local function markPrinted(store, record)
+    local receipt = Records.Receipt(store, record)
+    record.printed = true
+    record.printedAt = Records.Stamp()
+    local kind = Handover.TypeForPrint(record.recordType)
+    if kind then
+        Store.SetPending(Handover.Register(Store.Pending(), {
+            name = record.subject or '',
+            type = kind,
+            number = record.recordNumber,
+            handle = record.subjectHandle or 0,
+        }))
+    end
+    return receipt
+end
+
 RegisterNetEvent('delib_mdt:server:saveRecord', function(record)
     local src = source
     local store = Store.Data()
     local officer = Store.Officer(src)
     record = record or {}
+    local printNow = record.printNow == true
+    record.printNow = nil
+    stampSubject(store, record)
     local saved, err = Records.Save(store, record, officer)
     if not saved then
         TriggerClientEvent('delib_mdt:client:toast', src, 'Records', err or 'save_failed', 'error')
@@ -295,8 +340,15 @@ RegisterNetEvent('delib_mdt:server:saveRecord', function(record)
     end
     bumpShift(src, saved)
     Drafts.Clear(store, Store.PlayerKey(src))
+    local receipt = nil
+    if printNow then
+        receipt = markPrinted(store, saved)
+    end
     Store.MarkDirty()
     TriggerClientEvent('delib_mdt:client:recordSaved', src, saved)
+    if receipt then
+        TriggerClientEvent('delib_mdt:client:printed', src, receipt)
+    end
     push(src)
 end)
 
@@ -359,17 +411,8 @@ RegisterNetEvent('delib_mdt:server:printRecord', function(id)
     if not record then
         return
     end
-    local receipt = Records.Receipt(store, record)
-    record.printed = true
-    record.printedAt = Records.Stamp()
-    local kind = Handover.TypeForPrint(record.recordType)
-    if kind then
-        Store.SetPending(Handover.Register(Store.Pending(), {
-            name = record.subject or '',
-            type = kind,
-            number = record.recordNumber,
-        }))
-    end
+    stampSubject(store, record)
+    local receipt = markPrinted(store, record)
     Store.MarkDirty()
     TriggerClientEvent('delib_mdt:client:printed', src, receipt)
     push(src)
@@ -629,12 +672,21 @@ end)
 
 RegisterNetEvent('delib_mdt:server:documents', function(person, vehicle, seat)
     local src = source
+    local store = Store.Data()
+    person = Registry.EnsurePerson(store, person, vehicle) or person
+    if vehicle and vehicle.plate then
+        Registry.RememberVehicle(store, vehicle)
+    end
+    Store.MarkDirty()
     local cards = Documents.BuildCards(person, vehicle)
     TriggerClientEvent('delib_mdt:client:documents', src, cards, seat)
 end)
 
 RegisterNetEvent('delib_mdt:server:idcard', function(person, kind, seat)
     local src = source
+    local store = Store.Data()
+    person = Registry.EnsurePerson(store, person) or person
+    Store.MarkDirty()
     TriggerClientEvent('delib_mdt:client:idcard', src, IdCard.Build(person, kind), seat)
 end)
 

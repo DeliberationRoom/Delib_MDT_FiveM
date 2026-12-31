@@ -17,6 +17,7 @@ function StoreLogic.Empty()
         officers = {},
         people = {},
         registryPeople = {},
+        registryPeopleByName = {},
         registryVehicles = {},
         customCharges = { violations = {}, arrests = {} },
         sequences = { incident = {}, citation = 0, warning = 0, arrest = 0, receipt = 0 },
@@ -41,6 +42,10 @@ function StoreLogic.Normalize(data)
     data.customCharges.arrests = data.customCharges.arrests or {}
     data.sequences = data.sequences or empty.sequences
     data.sequences.incident = data.sequences.incident or {}
+    data.registryPeopleByName = data.registryPeopleByName or {}
+    if DelibMdt.Registry and DelibMdt.Registry.Migrate then
+        DelibMdt.Registry.Migrate(data)
+    end
     return data
 end
 

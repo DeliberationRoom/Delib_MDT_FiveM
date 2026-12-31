@@ -61,6 +61,8 @@ function Remember.SanitizePerson(person)
         license = trim(stripControls(person.license)):sub(1, 24),
         licenseNumber = trim(stripControls(person.licenseNumber or person.idNumber)):sub(1, 24),
         idNumber = trim(stripControls(person.idNumber or person.licenseNumber)):sub(1, 24),
+        id = trim(stripControls(person.id)):sub(1, 80),
+        seed = trim(stripControls(person.seed)):sub(1, 80),
         address = trim(stripControls(person.address)):sub(1, 96),
         source = trim(stripControls(person.source)):sub(1, 24),
         wanted = person.wanted == true,
@@ -107,6 +109,9 @@ function Remember.SanitizeVehicle(vehicle)
         registration = trim(stripControls(vehicle.registration)):sub(1, 24),
         insurance = trim(stripControls(vehicle.insurance)):sub(1, 24),
         ownerLicense = trim(stripControls(vehicle.ownerLicense)):sub(1, 24),
+        ownerId = trim(stripControls(vehicle.ownerId)):sub(1, 80),
+        ownerSeed = trim(stripControls(vehicle.ownerSeed)):sub(1, 80),
+        seed = trim(stripControls(vehicle.seed)):sub(1, 80),
         stolen = vehicle.stolen == true,
         ownerWanted = vehicle.ownerWanted == true,
         source = trim(stripControls(vehicle.source)):sub(1, 24),
@@ -169,7 +174,14 @@ function Remember.EvictRegistry(store, now)
         if not key then
             break
         end
+        local removed = store.registryPeople[key]
         store.registryPeople[key] = nil
+        if removed and removed.name and store.registryPeopleByName then
+            local nameKey = DelibMdt.Registry.PersonKey(removed.name)
+            if store.registryPeopleByName[nameKey] == key then
+                store.registryPeopleByName[nameKey] = nil
+            end
+        end
     end
     while countMap(store.registryVehicles) > vehicleMax do
         local key = oldestKey(store.registryVehicles, isSeed)

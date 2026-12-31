@@ -75,30 +75,38 @@ function RunPlate.BuildResult(store, plate, Registry, StoreLogic)
         return nil, 'invalid_plate'
     end
     store = store or {}
+    if Registry.Migrate then
+        Registry.Migrate(store)
+    end
     local stored = Registry.GetVehicle(store, plate)
     local vehicle
     if stored then
         vehicle = DelibMdt.Payload and DelibMdt.Payload.CopyVehicle(stored) or stored
+        vehicle.ownerId = stored.ownerId
+        vehicle.ownerSeed = stored.ownerSeed
+        vehicle.seed = stored.seed or plate
     else
         vehicle = Registry.GenerateVehicle(plate)
         vehicle.plate = plate
         vehicle.source = 'generated'
+        Registry.RememberVehicle(store, vehicle)
+        stored = Registry.GetVehicle(store, plate)
         if DelibMdt.Payload then
-            vehicle = DelibMdt.Payload.CopyVehicle(vehicle)
+            vehicle = DelibMdt.Payload.CopyVehicle(stored or vehicle)
         end
     end
+    local owner = Registry.EnsureOwner and Registry.EnsureOwner(store, stored or vehicle) or nil
     vehicle.hotlist = StoreLogic.OnHotlist(store, plate)
     vehicle.alerts = Lpr().FilterAlerts(Lpr().Alerts(vehicle, { hotlist = vehicle.hotlist }))
     local ownerRecord = nil
-    if vehicle.owner then
-        local owner = Registry.GetPerson(store, vehicle.owner)
-        if owner then
-            ownerRecord = DelibMdt.Payload and DelibMdt.Payload.CopyPerson(owner) or owner
-            vehicle.ownerRecord = ownerRecord
-            vehicle.ownerLicense = vehicle.ownerLicense ~= '' and vehicle.ownerLicense or owner.license
-            vehicle.ownerWanted = vehicle.ownerWanted or owner.wanted
-            vehicle.alerts = Lpr().FilterAlerts(Lpr().Alerts(vehicle, { hotlist = vehicle.hotlist }))
-        end
+    if owner then
+        ownerRecord = DelibMdt.Payload and DelibMdt.Payload.CopyPerson(owner) or owner
+        vehicle.ownerRecord = ownerRecord
+        vehicle.owner = owner.name or vehicle.owner
+        vehicle.ownerId = owner.id
+        vehicle.ownerLicense = owner.license or vehicle.ownerLicense
+        vehicle.ownerWanted = owner.wanted == true or #(owner.warrants or {}) > 0
+        vehicle.alerts = Lpr().FilterAlerts(Lpr().Alerts(vehicle, { hotlist = vehicle.hotlist }))
     end
     return {
         plate = plate,
