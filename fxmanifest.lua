@@ -67,6 +67,7 @@ files {
     'html/app.js',
     'html/map/gtav-sat.jpg',
     'html/map/MAP-LICENSE.txt',
+    'html/sounds/printer.ogg',
     'data/postals.json',
     'data/POSTALS-LICENSE.txt',
 }

@@ -1271,17 +1271,18 @@
     $('top-clock').textContent = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
   }
 
+  // Matches Delib-Police-Computer PrintSounds: play the full recording once, no loop.
+  // Default volume is SoundVolume 1.0 * PrintSoundVolume 0.4.
+  const PRINT_SOUND_VOLUME = 0.4;
+  let printAudio = null;
   function playPrint() {
     try {
-      const ctx = new (window.AudioContext || window.webkitAudioContext)();
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'square';
-      osc.frequency.value = 180;
-      gain.gain.value = 0.04;
-      osc.connect(gain); gain.connect(ctx.destination);
-      osc.start();
-      setTimeout(() => { osc.stop(); ctx.close(); }, 180);
+      if (printAudio && !printAudio.paused && !printAudio.ended) return;
+      printAudio = new Audio('sounds/printer.ogg');
+      printAudio.loop = false;
+      printAudio.volume = PRINT_SOUND_VOLUME;
+      const started = printAudio.play();
+      if (started && started.catch) started.catch(() => {});
     } catch (e) {}
   }
 
@@ -1349,6 +1350,7 @@
       if (printNow) {
         saved.printed = true;
         saved.printedAt = saved.createdAt || '';
+        playPrint();
       }
       return saved;
     }
@@ -1517,7 +1519,10 @@
       nui('handPaperworkItem', { id: t.dataset.paper, name: t.dataset.recipient || '', handle: Number(t.dataset.handle) || 0, subjectId: t.dataset.recipientId || '' });
       return;
     }
-    if (t.dataset.print) nui('printRecord', { id: t.dataset.print });
+    if (t.dataset.print) {
+      nui('printRecord', { id: t.dataset.print });
+      if (!inGame) playPrint();
+    }
     if (t.dataset.court) nui('court', { id: t.dataset.court });
     if (t.dataset.edit) {
       const rec = findRecord(t.dataset.edit);
