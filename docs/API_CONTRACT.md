@@ -54,7 +54,7 @@ When Core is running, the client reads `GetLocalOfficer`, `GetSyncedIncident`, a
 | `MonitorSuppressed` | | boolean |
 | `OpenWorkspace` | | boolean |
 | `IsWorkspaceOpen` | | boolean |
-| `GetDockState` | | `{ radarUp, scale, expanded, monitorHidden, radarHeight }` |
+| `GetDockState` | | `{ radarUp, scale, expanded, monitorHidden, radarHeight, compactRect, radarRect }` |
 | `ShowIdCard` | `ped` | boolean |
 | `ShowStateIdCard` | `ped` | boolean |
 | `ShowDocuments` | `driver, vehicle` | boolean |
@@ -90,8 +90,10 @@ When Core is running, the client reads `GetLocalOfficer`, `GetSyncedIncident`, a
 | `expanded` | boolean | Full Toughbook workspace is open |
 | `monitorHidden` | boolean | Compact patrol monitor is not showing |
 | `radarHeight` | number | `#radar-dock` layout height in CSS pixels above the compact patrol monitor, measured from the DOM. The dock overlaps the compact bezel by 10 pixels (`bottom: calc(100% - 10px)`). |
+| `compactRect` | `{ x, y, w, h }` or nil | Live `#compact-monitor` box as fractions of the viewport (`getBoundingClientRect()`, top-left origin, 0..1). Nil until the NUI reports the first layout. |
+| `radarRect` | `{ x, y, w, h }` or nil | Live `#radar-dock` box in the same viewport fractions while the fly-up radar is up and its 280 ms transition has finished. Nil when the radar is down. |
 
-The event fires when the compact monitor opens or closes, expands or collapses (including `toggleExpanded`), scale changes, or the fly-up radar toggles. Stack a docked HUD above the compact MDT when `radarUp` is false, above the fly-up radar when `radarUp` is true, and hide it when `expanded` or `monitorHidden` is true. Read `GetDockState()` on resource start or vehicle entry so the first paint does not wait for the next event.
+The event fires when the compact monitor opens or closes, expands or collapses (including `toggleExpanded`), scale changes, the fly-up radar toggles, the window resizes, or the measured dock rectangles change by more than `0.001`. Stack a docked HUD on `compactRect` when `radarUp` is false, on `radarRect` when `radarUp` is true, and hide it when `expanded` or `monitorHidden` is true. Read `GetDockState()` on resource start or vehicle entry so the first paint does not wait for the next event.
 
 ## Events
 
@@ -99,7 +101,7 @@ The event fires when the compact monitor opens or closes, expands or collapses (
 | --- | --- | --- |
 | `delib_mdt:server:ready` | client → server | none |
 | `delib_mdt:client:state` | server → client | Bounded MDT snapshot (flat copies, no registry dump, under 50 KB) |
-| `delib_mdt:client:dockState` | local client | `{ radarUp, scale, expanded, monitorHidden, radarHeight }` |
+| `delib_mdt:client:dockState` | local client | `{ radarUp, scale, expanded, monitorHidden, radarHeight, compactRect, radarRect }` |
 | `delib_mdt:server:search` | client → server | `query, mode, nearbyVehicles, lprPlate` |
 | `delib_mdt:server:attachArrest` | client → server | `incidentId, arrestId` |
 | `delib_mdt:server:detachArrest` | client → server | `incidentId, arrestId` |

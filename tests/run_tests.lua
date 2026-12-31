@@ -727,6 +727,18 @@ local function assertDock(actual, expected, msg)
     assertEqual(actual.radarHeight, expected.radarHeight, (msg or 'dock') .. ' radarHeight')
 end
 
+local function assertRect(actual, expected, msg)
+    if expected == nil then
+        assertTrue(actual == nil, (msg or 'rect') .. ' expected nil')
+        return
+    end
+    assertTrue(type(actual) == 'table', (msg or 'rect') .. ' missing table')
+    assertEqual(actual.x, expected.x, (msg or 'rect') .. ' x')
+    assertEqual(actual.y, expected.y, (msg or 'rect') .. ' y')
+    assertEqual(actual.w, expected.w, (msg or 'rect') .. ' w')
+    assertEqual(actual.h, expected.h, (msg or 'rect') .. ' h')
+end
+
 local function loadClientHarness()
     local events = {}
     local commands = {}
@@ -976,6 +988,9 @@ test('GetDockState and dockState emit on open close expand collapse scale and ra
     local app = readRoot('html/app.js')
     assertTrue(app:find('measureRadarHeight', 1, true) ~= nil)
     assertTrue(app:find("nui('dockState'", 1, true) ~= nil)
+    assertTrue(app:find("nui('dockRects'", 1, true) ~= nil)
+    assertTrue(app:find('getBoundingClientRect', 1, true) ~= nil)
+    assertTrue(app:find("window.addEventListener('resize'", 1, true) ~= nil)
     assertTrue(app:find('Math.min(0.7, mdtScale + 0.04)', 1, true) ~= nil)
     assertTrue(app:find('Math.max(0.22, mdtScale - 0.04)', 1, true) ~= nil)
     assertTrue(app:find("ev.key === '\\\\'", 1, true) ~= nil)
@@ -1103,6 +1118,71 @@ test('DL ID popup stays passive and never takes NUI focus', function()
     assertTrue(focused ~= true, 'showing a DL card must not enable NUI focus')
     harness.fire('delib_mdt:client:dismissCard')
     assertTrue(focused ~= true)
+end)
+
+test('GetDockState includes compactRect and radarRect after dockRects', function()
+    local harness = loadClientHarness()
+    local GetDockState = harness.exports.GetDockState
+    assertTrue(type(harness.nui.dockRects) == 'function', 'dockRects NUI callback missing')
+
+    local initial = GetDockState()
+    assertTrue(initial.compactRect == nil, 'compactRect starts unset')
+    assertTrue(initial.radarRect == nil, 'radarRect starts unset')
+
+    harness.setInVehicle(true)
+    harness.fire('delib_mdt:client:monitorChanged', false)
+
+    local compactRect = { x = 0.71, y = 0.58, w = 0.27, h = 0.36 }
+    local radarRect = { x = 0.71, y = 0.44, w = 0.27, h = 0.13 }
+    local cbOk = false
+    local beforeRects = #harness.events
+    harness.nui.dockRects({ compactRect = compactRect, radarRect = radarRect }, function(result)
+        cbOk = result and result.ok
+    end)
+    assertTrue(cbOk, 'dockRects NUI callback should ack')
+
+    local stored = GetDockState()
+    assertRect(stored.compactRect, compactRect, 'GetDockState compactRect')
+    assertRect(stored.radarRect, radarRect, 'GetDockState radarRect')
+    assertEqual(stored.scale, 0.46, 'dockRects must keep existing scale')
+    assertTrue(not stored.monitorHidden, 'dockRects must keep monitorHidden')
+
+    local rectEvents = dockEventsSince(harness.events, beforeRects + 1)
+    assertTrue(#rectEvents >= 1, 'dockRects must emit dockState')
+    assertRect(rectEvents[#rectEvents].compactRect, compactRect, 'dockState event compactRect')
+    assertRect(rectEvents[#rectEvents].radarRect, radarRect, 'dockState event radarRect')
+    assertEqual(rectEvents[#rectEvents].radarHeight, stored.radarHeight)
+
+    stored.compactRect.x = 0.01
+    assertEqual(GetDockState().compactRect.x, 0.71, 'GetDockState must copy compactRect')
+
+    harness.nui.dockState({ scale = 0.54, radarHeight = 312 }, function() end)
+    local afterScale = GetDockState()
+    assertEqual(afterScale.scale, 0.54)
+    assertEqual(afterScale.radarHeight, 312)
+    assertRect(afterScale.compactRect, compactRect, 'dockState NUI must keep compactRect')
+    assertRect(afterScale.radarRect, radarRect, 'dockState NUI must keep radarRect')
+
+    local beforeTiny = #harness.events
+    harness.nui.dockRects({
+        compactRect = { x = 0.7105, y = 0.58, w = 0.27, h = 0.36 },
+        radarRect = radarRect,
+    }, function() end)
+    assertEqual(#dockEventsSince(harness.events, beforeTiny + 1), 0, 'rect deltas of 0.001 or less must not emit')
+    assertEqual(GetDockState().compactRect.x, 0.7105)
+
+    local beforeMove = #harness.events
+    local moved = { x = 0.713, y = 0.58, w = 0.27, h = 0.36 }
+    harness.nui.dockRects({ compactRect = moved, radarRect = radarRect }, function() end)
+    local moveEvents = dockEventsSince(harness.events, beforeMove + 1)
+    assertTrue(#moveEvents >= 1, 'rect deltas above 0.001 must emit')
+    assertRect(moveEvents[#moveEvents].compactRect, moved, 'moved compactRect event')
+
+    harness.nui.dockRects({ compactRect = moved, radarRect = nil }, function() end)
+    local radarDown = GetDockState()
+    assertRect(radarDown.compactRect, moved, 'compactRect stays after radar down')
+    assertTrue(radarDown.radarRect == nil, 'radarRect is nil when radar is down')
+    assertTrue(lastDockEvent(harness.events).radarRect == nil, 'dockState event clears radarRect')
 end)
 
 test('compact dockState still reports radar stacking metrics', function()

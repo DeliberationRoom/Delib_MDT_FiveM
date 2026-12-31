@@ -251,6 +251,12 @@
 
   let lastDockScale = null;
   let lastDockRadarHeight = null;
+  let lastCompactRect = null;
+  let lastRadarRect = null;
+  let dockRectsPosted = false;
+  let radarFlySettled = false;
+  let radarFlyWait = 0;
+  let radarFlyToken = 0;
 
   function measureRadarHeight() {
     const dock = $('radar-dock');
@@ -284,6 +290,98 @@
     nui('dockState', { scale: mdtScale, radarHeight: radarHeight });
   }
 
+  function viewportRect(el) {
+    if (!el) return null;
+    const box = el.getBoundingClientRect();
+    const vw = window.innerWidth || 1;
+    const vh = window.innerHeight || 1;
+    return {
+      x: box.left / vw,
+      y: box.top / vh,
+      w: box.width / vw,
+      h: box.height / vh,
+    };
+  }
+
+  function rectsDiffer(a, b) {
+    if (a == null && b == null) return false;
+    if (a == null || b == null) return true;
+    return Math.abs(a.x - b.x) > 0.001
+      || Math.abs(a.y - b.y) > 0.001
+      || Math.abs(a.w - b.w) > 0.001
+      || Math.abs(a.h - b.h) > 0.001;
+  }
+
+  function radarDockUp() {
+    const dock = $('radar-dock');
+    return !!(dock && !dock.classList.contains('hidden') && dock.classList.contains('up'));
+  }
+
+  function postDockRects(compactRect, radarRect) {
+    if (dockRectsPosted && !rectsDiffer(compactRect, lastCompactRect) && !rectsDiffer(radarRect, lastRadarRect)) {
+      return;
+    }
+    dockRectsPosted = true;
+    lastCompactRect = compactRect;
+    lastRadarRect = radarRect;
+    nui('dockRects', { compactRect: compactRect, radarRect: radarRect });
+  }
+
+  function measureAndPostDockRects(includeRadar) {
+    const compactRect = viewportRect($('compact-monitor'));
+    const radarRect = includeRadar && radarDockUp() ? viewportRect($('radar-dock')) : null;
+    postDockRects(compactRect, radarRect);
+  }
+
+  function clearRadarFlyWait() {
+    radarFlyToken += 1;
+    if (radarFlyWait) {
+      clearTimeout(radarFlyWait);
+      radarFlyWait = 0;
+    }
+  }
+
+  function waitForRadarFlyUp() {
+    const dock = $('radar-dock');
+    if (!dock) {
+      radarFlySettled = true;
+      measureAndPostDockRects(true);
+      return;
+    }
+    clearRadarFlyWait();
+    const token = radarFlyToken;
+    const finish = () => {
+      if (token !== radarFlyToken) return;
+      dock.removeEventListener('transitionend', onEnd);
+      radarFlyWait = 0;
+      if (!radarDockUp()) return;
+      radarFlySettled = true;
+      measureAndPostDockRects(true);
+    };
+    const onEnd = (ev) => {
+      if (ev && ev.target !== dock) return;
+      if (ev && ev.propertyName && ev.propertyName !== 'transform') return;
+      finish();
+    };
+    dock.addEventListener('transitionend', onEnd);
+    radarFlyWait = setTimeout(finish, 320);
+  }
+
+  function reportDockRects() {
+    if (!radarDockUp()) {
+      radarFlySettled = false;
+      clearRadarFlyWait();
+      measureAndPostDockRects(false);
+      return;
+    }
+    if (!radarFlySettled) {
+      measureAndPostDockRects(false);
+      if (!radarFlyWait) waitForRadarFlyUp();
+      return;
+    }
+    measureAndPostDockRects(true);
+  }
+
   function renderMonitor() {
     const stage = $('mdt-stage');
     const visible = hud.workspaceOpen || hud.monitorVisible;
@@ -315,6 +413,7 @@
     $('interact-hint').textContent = hud.expanded ? 'F11 CLOSE FULL · ALT+F11 COMPACT' : 'HOLD F11 TO INTERACT · ALT+F11 FULL';
     renderCompact();
     reportDockMetrics();
+    reportDockRects();
   }
 
   function lprWarningText() {
@@ -1420,6 +1519,10 @@
     $('id-card').style.right = 'auto';
   });
   window.addEventListener('mouseup', () => { drag = null; });
+  window.addEventListener('resize', () => {
+    reportDockMetrics();
+    reportDockRects();
+  });
 
   window.addEventListener('message', (event) => {
     const data = event.data || {};
