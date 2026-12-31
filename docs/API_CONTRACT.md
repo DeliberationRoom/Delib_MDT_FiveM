@@ -25,7 +25,7 @@ When Interactions is running, the MDT registers `Open Police Computer` and `Togg
 
 When Notifications is running, LPR hits and print confirmations go through the `Notify` export.
 
-When Core is running, the client reads `GetLocalOfficer`, `GetSyncedIncident`, and `GetSyncedNpcs`. Duty buttons map MDT labels to Core snake_case availability (`available`, `enroute`, `on_scene`, `busy`) and `Off Duty` calls `RequestDuty(false)`. Backup / EMS / Tow buttons call Core `RequestBackup`.
+When Core is running, the client reads `GetLocalOfficer`, `GetSyncedIncident`, and `GetSyncedNpcs`. Duty buttons map MDT labels to Core snake_case availability (`available`, `enroute`, `on_scene`, `busy`) and `Off Duty` calls `RequestDuty(false)`. Backup / EMS / Tow buttons call Core `RequestBackup`. Call Coroner uses the Core client export `CallCoroner(ped, ctx)` (pcall-guarded) and falls back to `delib_core:client:callCoroner`. The matching server export is `CallCoroner(officerSource, { netId, x, y, z, dead })` and the server event is `delib_core:server:callCoroner`. Check ID keeps listening for `delib_mdt:client:checkId`, `delib_mdt:client:showDocuments`, and `delib_mdt:client:showId`, including when Core fires those events with a seated driver.
 
 ## Config
 
@@ -114,8 +114,15 @@ The event fires when the compact monitor opens or closes, expands or collapses (
 | `delib_mdt:client:runPlate` | Interactions / export → client | `plate?, vehicle?` |
 | `delib_mdt:server:runPlate` | client → server | `plate, inVehicle` |
 | `delib_mdt:client:runPlateResult` | server → client | plate lookup result |
-| `delib_mdt:client:handPaperwork` | Interactions → client | interaction ctx |
-| `delib_mdt:server:handPaperwork` | client → server | `{ name, handle }` |
+| `delib_mdt:client:handPaperwork` | Interactions → client | interaction ctx; opens the printed-paperwork picker |
+| `delib_mdt:server:listPaperwork` | client → server | `{ name, handle }` |
+| `delib_mdt:client:paperworkList` | server → client | `{ items, recipient, message }` printed Citation / Warning / Incident report rows |
+| `delib_mdt:server:handPaperwork` | client → server | `{ id, name, handle }` |
+| `delib_mdt:client:checkId` | Core / Interactions → client | seated or on-foot ctx (`entity`, `netId`, `vehicle`) |
+| `delib_mdt:client:showId` | Core → client | ped handle, net id, or ctx |
+| `delib_mdt:client:showDocuments` | Core → client | driver ped and vehicle |
+| `delib_mdt:client:callCoroner` | MDT NUI → client | optional ctx; calls Core `CallCoroner` |
+| `delib_mdt:server:deleteRecord` | client → server | record id |
 | `delib_mdt:server:rememberWorld` | client → server | `{ people, vehicles }` (duty-checked, sanitized, bounded) |
 | `delib_mdt:server:requestBackup` | client → server | backup kind (`Code 2`, `Code 3`, `EMS`, `Tow`, …); forwards to Core `RequestBackup` |
 | `delib_mdt:server:setDuty` | client → server | MDT status label; stored as a display label |

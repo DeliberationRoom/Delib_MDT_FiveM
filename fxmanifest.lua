@@ -36,6 +36,7 @@ shared_scripts {
     'shared/registry.lua',
     'shared/remember.lua',
     'shared/postals.lua',
+    'shared/map.lua',
     'shared/handover.lua',
     'shared/store.lua',
     'shared/payload.lua',
@@ -64,6 +65,8 @@ files {
     'html/index.html',
     'html/style.css',
     'html/app.js',
+    'html/map/gtav-sat.jpg',
+    'html/map/MAP-LICENSE.txt',
     'data/postals.json',
     'data/POSTALS-LICENSE.txt',
 }

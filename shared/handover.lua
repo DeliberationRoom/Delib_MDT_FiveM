@@ -71,7 +71,7 @@ function Handover.Register(pending, item, now)
 end
 
 function Handover.IsPaperwork(recordType)
-    return recordType == 'Citation' or recordType == 'Warning'
+    return recordType == 'Citation' or recordType == 'Warning' or recordType == 'Incident report'
 end
 
 function Handover.OfficerMatches(record, officer)
@@ -91,43 +91,94 @@ function Handover.OfficerMatches(record, officer)
     return officer.badge == nil and officer.name == nil
 end
 
+local function partyName(party)
+    if type(party) == 'table' then
+        return party.name
+    end
+    if type(party) == 'string' then
+        return party
+    end
+    return nil
+end
+
+function Handover.RecordNames(record)
+    local names = {}
+    local function add(value)
+        if type(value) ~= 'string' or value:match('^%s*$') then
+            return
+        end
+        local split = Handover.Names(value)
+        if #split == 0 then
+            split = { value }
+        end
+        for i = 1, #split do
+            local name = split[i]
+            local dup = false
+            for j = 1, #names do
+                if names[j]:lower() == name:lower() then
+                    dup = true
+                    break
+                end
+            end
+            if not dup then
+                names[#names + 1] = name
+            end
+        end
+    end
+    if type(record) ~= 'table' then
+        return names
+    end
+    add(record.subject)
+    add(partyName(record.suspect))
+    add(partyName(record.victim))
+    add(partyName(record.complainant))
+    return names
+end
+
 local function recipientMatch(record, recipientName)
     if not recipientName or recipientName == '' then
         return true
     end
-    local subject = tostring(record.subject or '')
-    return subject ~= '' and subject:lower() == recipientName:lower()
+    local want = recipientName:lower()
+    local names = Handover.RecordNames(record)
+    for i = 1, #names do
+        if names[i]:lower() == want then
+            return true
+        end
+    end
+    return false
 end
 
-function Handover.LatestReady(store, officer, draft, recipientName)
+function Handover.IsReady(record, officer, recipientName)
+    if type(record) ~= 'table' or record.voided or record.handedOver then
+        return false
+    end
+    if not Handover.IsPaperwork(record.recordType) or not record.printed then
+        return false
+    end
+    if not Handover.OfficerMatches(record, officer) then
+        return false
+    end
+    return recipientMatch(record, recipientName)
+end
+
+function Handover.ListReady(store, officer, recipientName)
     store = store or {}
-    local printedMatch, printedAny, issuedMatch, issuedAny = nil, nil, nil, nil
+    local out = {}
     local records = store.records or {}
     for i = #records, 1, -1 do
         local record = records[i]
-        if record and not record.voided and Handover.IsPaperwork(record.recordType) and not record.handedOver and Handover.OfficerMatches(record, officer) then
-            if record.printed then
-                printedAny = printedAny or record
-                if not printedMatch and recipientMatch(record, recipientName) then
-                    printedMatch = record
-                end
-            else
-                issuedAny = issuedAny or record
-                if not issuedMatch and recipientMatch(record, recipientName) then
-                    issuedMatch = record
-                end
-            end
+        if Handover.IsReady(record, officer, recipientName) then
+            out[#out + 1] = record
         end
     end
-    if printedMatch or printedAny then
-        return printedMatch or printedAny, 'printed'
-    end
-    if issuedMatch or issuedAny then
-        return issuedMatch or issuedAny, 'issued'
-    end
-    local draftRecord = draft and draft.record
-    if draftRecord and Handover.IsPaperwork(draftRecord.recordType) then
-        return draftRecord, 'draft'
+    return out
+end
+
+function Handover.LatestReady(store, officer, _draft, recipientName)
+    local list = Handover.ListReady(store, officer, recipientName)
+    if list[1] then
+        return list[1], 'printed'
     end
     return nil, nil
 end

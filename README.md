@@ -32,7 +32,7 @@ Overview is **Active Call First**: call type, location/postal, advisory and CAUT
 
 Incident reports number as `LSPD20260001`. Citations, warnings, and arrests use `CIT`, `WRN`, and `ARR` numbers. Incident reports keep separate Suspect, Victim, and Complainant sections, a charges picker, and attached Arrest Reports. Drafts autosave to the server store. VOID keeps the number; RESTORE brings the record back. PRINT writes a numbered receipt and plays a Web Audio printer sound. Simulated court records a roleplay outcome only.
 
-Lookup auto-fill uses only a live LPR hit or a vehicle currently within `Config.LookupNearbyRange` (25 m). Historical registry plates stay searchable after the officer types a query. The map supports drag-pan, scroll zoom, and **Center on Unit**. F11 closes the large MDT while it is open.
+Lookup auto-fill uses only a live LPR hit or a vehicle currently within `Config.LookupNearbyRange` (25 m). Historical registry plates stay searchable after the officer types a query. Search results open as compact rows; Cite / Warn / Arrest / Incident stay on the person detail. The map uses a bundled GTA V satellite image with drag-pan, scroll zoom, postal lookup, and **Center on Unit**. Officer profile fields live on Settings. F11 closes the large MDT while it is open and reopens on the last tab.
 
 LPR History lists **only non-clean plates**: STOLEN, BOLO, WANTED, HOTLIST, REG EXPIRED, UNINSURED, LIC SUSPENDED.
 
@@ -71,4 +71,5 @@ Open `html/index.html?preview=dispatch` (or `compact`, `radar`, `radar-full`, `l
 ## Credits
 
 - Postal data: "new postals" by BlockBa5her (MIT). See `data/POSTALS-LICENSE.txt`.
+- Satellite map: CreepPork/GTAV-Maps by Ralfs Garkaklis (MIT). See `html/map/MAP-LICENSE.txt`.
 - Original MDT design: Hanson's LSPDFR Police Computer.

@@ -240,6 +240,79 @@ function Records.SetVoid(store, id, voided)
     return record
 end
 
+local SUPERVISOR_RANKS = {
+    supervisor = true,
+    admin = true,
+    administrator = true,
+    chief = true,
+    sheriff = true,
+    captain = true,
+    lieutenant = true,
+    commander = true,
+    commissioner = true,
+}
+
+local function truthyFlag(value)
+    return value == true or value == 1 or value == 'true' or value == '1'
+end
+
+function Records.IsAuthor(record, officer)
+    if type(record) ~= 'table' or type(officer) ~= 'table' then
+        return false
+    end
+    local recOfficer = record.officer or {}
+    if officer.badge and recOfficer.badge and tostring(officer.badge) ~= '' and tostring(recOfficer.badge) == tostring(officer.badge) then
+        return true
+    end
+    if officer.name and recOfficer.name and tostring(officer.name) ~= '' and recOfficer.name:lower() == tostring(officer.name):lower() then
+        return true
+    end
+    return false
+end
+
+function Records.IsSupervisor(officer)
+    if type(officer) ~= 'table' then
+        return false
+    end
+    if truthyFlag(officer.supervisor) or truthyFlag(officer.admin) or truthyFlag(officer.isAdmin) or truthyFlag(officer.isSupervisor) then
+        return true
+    end
+    local rank = officer.rank or officer.gradeName or officer.role or officer.title
+    if type(rank) == 'string' and SUPERVISOR_RANKS[rank:lower()] then
+        return true
+    end
+    local perms = officer.permissions or officer.perms
+    if type(perms) == 'table' then
+        if truthyFlag(perms.admin) or truthyFlag(perms.supervisor) or truthyFlag(perms.deleteRecords) then
+            return true
+        end
+    end
+    return false
+end
+
+function Records.CanDelete(record, officer)
+    if type(record) ~= 'table' then
+        return false, 'not_found'
+    end
+    if Records.IsAuthor(record, officer) or Records.IsSupervisor(officer) then
+        return true
+    end
+    return false, 'forbidden'
+end
+
+function Records.Delete(store, id, officer)
+    local record, index = Records.Find(store, id)
+    if not record then
+        return nil, 'not_found'
+    end
+    local allowed, reason = Records.CanDelete(record, officer)
+    if not allowed then
+        return nil, reason or 'forbidden'
+    end
+    table.remove(store.records, index)
+    return record
+end
+
 function Records.Filter(store, filters)
     filters = filters or {}
     local out = {}

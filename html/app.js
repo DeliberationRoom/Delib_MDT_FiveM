@@ -52,6 +52,13 @@
   let editor = null;
   let selectedRecord = null;
   let lookup = { people: [], vehicles: [] };
+  let lookupPerson = null;
+  let lookupPersonRecord = null;
+  let lookupVehicle = null;
+  const mapImage = new Image();
+  mapImage.src = 'map/gtav-sat.jpg';
+  mapImage.onload = () => { if (state.tab === 'map') drawMap(); };
+  const MAP_CAL = { size: 2816, ax: 0.20947801, bx: 1250.7030, ay: -0.23777012, by: 1930.2578 };
   let nearbySuggest = { nearby: [], lprPlate: '', suggestPlate: '', source: null };
   let confirmAction = null;
   let drag = null;
@@ -220,10 +227,24 @@
     };
   }
 
+  function applyIncomingState(next) {
+    if (!next) return;
+    Object.assign(state, next);
+    if (Object.prototype.hasOwnProperty.call(next, 'draft') && !next.draft) state.draft = null;
+  }
+
+  function fillOfficerFields() {
+    if ($('set-name')) $('set-name').value = state.officer.name || '';
+    if ($('set-unit')) $('set-unit').value = state.officer.unit || '';
+    if ($('set-dept')) $('set-dept').value = state.officer.department || '';
+    if ($('set-badge')) $('set-badge').value = state.officer.badge || '';
+  }
+
   function setTab(tab) {
     state.tab = tab;
     document.querySelectorAll('.tab').forEach((btn) => btn.classList.toggle('active', btn.dataset.tab === tab));
     document.querySelectorAll('.tab-page').forEach((page) => show(page, page.id === 'tab-' + tab));
+    if (inGame) nui('setTab', { tab: tab });
     if (tab === 'dispatch') nui('clearBadges', { kind: 'call' });
     if (tab === 'lookup') refreshNearbySuggest();
     render();
@@ -538,8 +559,19 @@
     $('lpr-history').innerHTML = history.map((hit) => '<div class="row"><div><b>' + esc(hit.plate) + '</b> · ' + esc(hit.vehicle || '') + '<div class="muted">' + esc((hit.alerts || []).join(', ')) + '</div></div><span>' + esc(hit.camera || '') + '</span></div>').join('') || '<div class="muted">No non-clean plates in history.</div>';
   }
 
+  function personFlags(person) {
+    return state.safetyFlags[(person.name || '').toUpperCase()] || person.safetyFlags || [];
+  }
+
+  function personRow(person) {
+    const flags = personFlags(person);
+    return '<div class="row lookup-row" data-person-open="' + esc(person.name) + '"><div><b>' + esc(person.name) + '</b>' +
+      '<div class="muted">DOB ' + esc(person.dob || '—') + ' · ' + esc(person.gender || '—') + ' · License ' + esc(person.license || 'Unknown') + '</div></div>' +
+      '<span>' + (person.wanted ? 'WANTED' : (flags.length ? esc(flags.join(', ')) : '')) + '</span></div>';
+  }
+
   function personCard(person) {
-    const flags = state.safetyFlags[(person.name || '').toUpperCase()] || person.safetyFlags || [];
+    const flags = personFlags(person);
     const repeat = person.repeatOffender || { count: 0, history: [] };
     return '<article class="person-card"><div class="kicker">PERSON</div><h3>' + esc(person.name) + '</h3>' +
       '<p>DOB ' + esc(person.dob || '—') + ' · ' + esc(person.gender || '—') + '</p>' +
@@ -610,8 +642,20 @@
     $('recent').innerHTML = (state.recentSearches || []).map((q) => '<button data-recent="' + esc(q) + '">' + esc(q) + '</button>').join('');
     const people = lookup.people || [];
     const vehicles = lookup.vehicles || [];
-    $('lookup-results').innerHTML = (people.map(personCard).join('') || '<div class="muted">No people matched.</div>') +
-      (vehicles.map(vehicleCard).join('') || '<div class="muted">No plates matched.</div>');
+    if (lookupPerson) {
+      const person = people.find((item) => item.name === lookupPerson) || lookupPersonRecord;
+      $('lookup-results').innerHTML = '<button type="button" class="lookup-back" id="btn-lookup-back">BACK TO RESULTS</button>' +
+        (person ? personCard(person) : '<div class="muted">Person record is no longer in these results.</div>');
+      return;
+    }
+    if (lookupVehicle) {
+      const vehicle = vehicles.find((item) => item.plate === lookupVehicle);
+      $('lookup-results').innerHTML = '<button type="button" class="lookup-back" id="btn-lookup-back">BACK TO RESULTS</button>' +
+        (vehicle ? vehicleCard(vehicle) : '<div class="muted">Plate record is no longer in these results.</div>');
+      return;
+    }
+    $('lookup-results').innerHTML = (people.map(personRow).join('') || '<div class="muted">No people matched.</div>') +
+      (vehicles.map((vehicle) => '<div class="row lookup-row" data-plate-open="' + esc(vehicle.plate) + '"><div><b>' + esc(vehicle.plate) + '</b><div class="muted">' + esc(vehicle.color || '') + ' ' + esc(vehicle.model || '') + ' · ' + esc(vehicle.owner || 'Unknown') + '</div></div><span>' + esc((vehicle.alerts || []).join(', ') || 'CLEAR') + '</span></div>').join('') || '<div class="muted">No plates matched.</div>');
   }
 
   function partyFields(role, party) {
@@ -858,6 +902,7 @@
       (record.courtOutcome ? '<p>SIMULATED COURT: ' + esc(record.courtOutcome) + '</p>' : '') +
       '<div class="btn-row wrap"><button data-edit="' + esc(record.id) + '">EDIT</button>' +
       '<button data-void="' + esc(record.id) + '">' + (record.voided ? 'RESTORE' : 'VOID') + '</button>' +
+      '<button data-delete="' + esc(record.id) + '" class="danger">DELETE</button>' +
       '<button data-print="' + esc(record.id) + '">PRINT</button>' +
       ((record.recordType === 'Citation' || record.recordType === 'Arrest report') ? '<button data-court="' + esc(record.id) + '">REVIEW / HOLD HEARING</button>' : '') +
       '</div>';
@@ -903,10 +948,18 @@
       '<button id="btn-more-status" type="button">MORE STATUS v</button>';
   }
 
+  function mapLayout(w, h) {
+    const scale = Math.min(w / MAP_CAL.size, h / MAP_CAL.size);
+    const dw = MAP_CAL.size * scale;
+    const dh = MAP_CAL.size * scale;
+    return { x: (w - dw) / 2, y: (h - dh) / 2, scale: scale, w: dw, h: dh };
+  }
+
   function baseProject(x, y, w, h) {
-    const px = ((x + 4000) / 8500) * (w - 160) + 80;
-    const py = h - (((y + 4000) / 12000) * (h - 120) + 60);
-    return [px, py];
+    const layout = mapLayout(w, h);
+    const px = MAP_CAL.ax * (Number(x) || 0) + MAP_CAL.bx;
+    const py = MAP_CAL.ay * (Number(y) || 0) + MAP_CAL.by;
+    return [layout.x + px * layout.scale, layout.y + py * layout.scale];
   }
 
   function project(x, y, w, h) {
@@ -957,11 +1010,14 @@
     ctx.translate(w / 2, h / 2);
     ctx.scale(mapView.zoom, mapView.zoom);
     ctx.translate(-w / 2, -h / 2);
-    ctx.strokeStyle = 'rgba(77,163,255,0.18)';
-    for (let x = 0; x < w; x += 40) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
-    for (let y = 0; y < h; y += 40) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
-    ctx.strokeStyle = 'rgba(77,163,255,0.45)';
-    ctx.strokeRect(80, 60, w - 160, h - 120);
+    const layout = mapLayout(w, h);
+    if (mapImage.complete && mapImage.naturalWidth) {
+      ctx.drawImage(mapImage, layout.x, layout.y, layout.w, layout.h);
+    } else {
+      ctx.strokeStyle = 'rgba(77,163,255,0.18)';
+      for (let x = 0; x < w; x += 40) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+      for (let y = 0; y < h; y += 40) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+    }
     ctx.restore();
     const player = project(hud.location.x || 0, hud.location.y || 0, w, h);
     ctx.fillStyle = '#4da3ff';
@@ -1016,12 +1072,20 @@
   }
 
   function renderMap() {
-    $('set-name').value = state.officer.name || '';
-    $('set-unit').value = state.officer.unit || '';
-    $('set-dept').value = state.officer.department || '';
-    $('set-badge').value = state.officer.badge || '';
+    fillOfficerFields();
     bindMap();
     drawMap();
+  }
+
+  function coronerVisible() {
+    return !!(state.activeCall || hud.deadNearby);
+  }
+
+  function renderCoronerButtons() {
+    const on = coronerVisible();
+    show($('btn-call-coroner'), on);
+    show($('btn-call-coroner-map'), on);
+    show($('btn-call-coroner-compact'), on);
   }
 
   function starSvg() {
@@ -1195,6 +1259,8 @@
     renderRecords();
     renderDispatch();
     if (state.tab === 'map') renderMap();
+    if (state.tab === 'settings') fillOfficerFields();
+    renderCoronerButtons();
     applyRadarStyle();
     renderCard();
     const now = new Date();
@@ -1337,7 +1403,7 @@
     }
   });
   document.body.addEventListener('click', (ev) => {
-    const t = ev.target.closest('[data-create], [data-backup], [data-duty], [data-mode], [data-recent], [data-flag], [data-vehicles], [data-owner], [data-prefill], [data-cite-plate], [data-open], [data-void], [data-print], [data-court], [data-edit], [data-quick-plate], [data-detach-arrest], [data-attach-arrest], [data-add-charge], [data-remove-charge], [data-template], [data-option], #btn-accept, #btn-detail-new-arrest') || ev.target;
+    const t = ev.target.closest('[data-create], [data-backup], [data-duty], [data-mode], [data-recent], [data-flag], [data-vehicles], [data-owner], [data-prefill], [data-cite-plate], [data-open], [data-void], [data-delete], [data-print], [data-court], [data-edit], [data-quick-plate], [data-person-open], [data-plate-open], [data-paper], [data-detach-arrest], [data-attach-arrest], [data-add-charge], [data-remove-charge], [data-template], [data-option], #btn-accept, #btn-detail-new-arrest, #btn-lookup-back, #btn-call-coroner, #btn-call-coroner-map, #btn-call-coroner-compact') || ev.target;
     if (t.dataset.create) openEditor(t.dataset.create);
     if (t.dataset.backup) nui('requestBackup', { kind: t.dataset.backup });
     if (t.id === 'btn-more-status') { moreStatus = !moreStatus; renderDispatch(); }
@@ -1355,7 +1421,34 @@
     }
     if (t.dataset.recent) { $('lookup-q').value = t.dataset.recent; $('btn-search').click(); }
     if (t.dataset.quickPlate) { $('lookup-q').value = t.dataset.quickPlate; $('btn-search').click(); }
-    if (t.dataset.flag) nui('toggleFlag', { name: t.dataset.person, flag: t.dataset.flag });
+    if (t.dataset.personOpen) {
+      lookupPerson = t.dataset.personOpen;
+      lookupVehicle = null;
+      lookupPersonRecord = (lookup.people || []).find((person) => person.name === lookupPerson) || null;
+      renderLookup();
+      return;
+    }
+    if (t.dataset.plateOpen) {
+      lookupVehicle = t.dataset.plateOpen;
+      lookupPerson = null;
+      renderLookup();
+      return;
+    }
+    if (t.id === 'btn-lookup-back') {
+      lookupPerson = null;
+      lookupVehicle = null;
+      lookupPersonRecord = null;
+      renderLookup();
+      return;
+    }
+    if (t.dataset.flag) {
+      const flags = state.safetyFlags[(t.dataset.person || '').toUpperCase()] || [];
+      const turningOn = flags.indexOf(t.dataset.flag) < 0;
+      $('confirm-text').textContent = (turningOn ? 'Set ' : 'Clear ') + t.dataset.flag + ' on ' + t.dataset.person + '?';
+      show($('confirm'), true);
+      confirmAction = () => nui('toggleFlag', { name: t.dataset.person, flag: t.dataset.flag });
+      return;
+    }
     if (t.dataset.vehicles) { $('lookup-q').value = t.dataset.vehicles; state.mode = 'plates'; $('btn-search').click(); }
     if (t.dataset.owner) { $('lookup-q').value = t.dataset.owner; state.mode = 'people'; setTab('lookup'); $('btn-search').click(); }
     if (t.dataset.prefill) openEditor(t.dataset.prefill, { subject: t.dataset.person, suspect: { name: t.dataset.person } });
@@ -1388,6 +1481,29 @@
       }
     }
     if (t.dataset.void) nui('voidRecord', { id: t.dataset.void, voided: !(findRecord(t.dataset.void) || {}).voided });
+    if (t.dataset.delete) {
+      const rec = findRecord(t.dataset.delete) || {};
+      $('confirm-text').textContent = 'Delete ' + (rec.recordNumber || 'this report') + '? This cannot be undone.';
+      show($('confirm'), true);
+      confirmAction = () => {
+        nui('deleteRecord', { id: t.dataset.delete });
+        if (!inGame) {
+          state.records = (state.records || []).filter((item) => item.id !== t.dataset.delete);
+          selectedRecord = null;
+          show($('record-detail'), false);
+          renderRecords();
+        }
+      };
+      return;
+    }
+    if (t.id === 'btn-call-coroner' || t.id === 'btn-call-coroner-map' || t.id === 'btn-call-coroner-compact') {
+      nui('callCoroner');
+      return;
+    }
+    if (t.dataset.paper) {
+      nui('handPaperworkItem', { id: t.dataset.paper, name: t.dataset.recipient || '', handle: Number(t.dataset.handle) || 0 });
+      return;
+    }
     if (t.dataset.print) nui('printRecord', { id: t.dataset.print });
     if (t.dataset.court) nui('court', { id: t.dataset.court });
     if (t.dataset.edit) {
@@ -1429,6 +1545,9 @@
   });
   $('btn-search').addEventListener('click', () => {
     const query = $('lookup-q').value;
+    lookupPerson = null;
+    lookupPersonRecord = null;
+    lookupVehicle = null;
     nui('search', { query: query, mode: state.mode });
     if (!inGame) {
       if (!query) {
@@ -1441,8 +1560,24 @@
       renderLookup();
     }
   });
-  $('btn-restore-draft').addEventListener('click', () => { if (state.draft) { editor = state.draft.record; renderEditor(true); } });
-  $('btn-discard-draft').addEventListener('click', () => nui('discardDraft'));
+  $('btn-restore-draft').addEventListener('click', () => {
+    if (!state.draft || !state.draft.record) return;
+    editor = JSON.parse(JSON.stringify(state.draft.record));
+    show($('draft-banner'), false);
+    renderEditor(true);
+  });
+  $('btn-discard-draft').addEventListener('click', () => {
+    nui('discardDraft');
+    state.draft = null;
+    editor = null;
+    show($('draft-banner'), false);
+    show($('record-editor'), false);
+    renderRecords();
+  });
+  $('paperwork-close').addEventListener('click', () => {
+    show($('paperwork-picker'), false);
+    nui('closePaperwork');
+  });
   $('btn-cases').addEventListener('click', () => {
     show($('cases-view'), true);
     $('cases-view').innerHTML = '<div class="kicker">CASES</div>' + (state.cases || []).map((item) => '<div class="row"><div><b>' + esc(item.caseNumber) + '</b><div class="muted">' + (item.records || []).length + ' records · ' + (item.evidence || []).length + ' evidence</div></div></div>').join('');
@@ -1605,11 +1740,30 @@
 
   window.addEventListener('message', (event) => {
     const data = event.data || {};
-    if (data.action === 'open') { hud.workspaceOpen = true; hud.expanded = data.expanded !== false; if (data.state) Object.assign(state, data.state); applyRadarStyle(); setTab(data.tab || state.tab || 'dispatch'); }
+    if (data.action === 'open') { hud.workspaceOpen = true; hud.expanded = data.expanded !== false; applyIncomingState(data.state); applyRadarStyle(); setTab(data.tab || state.tab || 'dispatch'); }
     if (data.action === 'close') { hud.workspaceOpen = false; hud.expanded = false; hud.monitorVisible = false; render(); }
-    if (data.action === 'compact') { hud.workspaceOpen = true; hud.expanded = false; hud.monitorVisible = true; if (data.state) Object.assign(state, data.state); applyRadarStyle(); if (data.tab) setTab(data.tab); else render(); }
+    if (data.action === 'compact') { hud.workspaceOpen = true; hud.expanded = false; hud.monitorVisible = true; applyIncomingState(data.state); applyRadarStyle(); if (data.tab) setTab(data.tab); else render(); }
     if (data.action === 'tab') setTab(data.tab);
-    if (data.action === 'state') { Object.assign(state, data.state || {}); applyRadarStyle(); render(); }
+    if (data.action === 'state') { applyIncomingState(data.state || {}); applyRadarStyle(); render(); }
+    if (data.action === 'draftCleared') { state.draft = null; editor = null; show($('draft-banner'), false); renderRecords(); }
+    if (data.action === 'paperwork') {
+      const items = data.items || [];
+      $('paperwork-recipient').textContent = data.recipient ? ('For ' + data.recipient) : 'Select a document';
+      $('paperwork-list').innerHTML = items.map((item) => '<button type="button" data-paper="' + esc(item.id) + '" data-recipient="' + esc(data.recipient || '') + '"><b>' + esc(item.recordType) + '</b> · ' + esc(item.recordNumber || '') + '<div class="muted">' + esc(item.subject || '') + ' · ' + esc(item.summary || '') + '</div></button>').join('') || '<div class="muted">' + esc(data.message || 'No printed paperwork for this person.') + '</div>';
+      show($('paperwork-picker'), true);
+    }
+    if (data.action === 'paperworkDone') show($('paperwork-picker'), false);
+    if (data.action === 'postal' && data.postal && data.postal.x) {
+      mapView.followUnit = false;
+      const canvas = $('patrol-map');
+      if (canvas) {
+        const point = baseProject(data.postal.x, data.postal.y, canvas.width, canvas.height);
+        mapView.panX = (canvas.width / 2) - (canvas.width / 2 + (point[0] - canvas.width / 2) * mapView.zoom);
+        mapView.panY = (canvas.height / 2) - (canvas.height / 2 + (point[1] - canvas.height / 2) * mapView.zoom);
+        clampMap();
+        drawMap();
+      }
+    }
     if (data.action === 'hud') { Object.assign(hud, data); if (data.officer) state.officer = data.officer; if (data.duty) state.duty = data.duty; if (data.activeCall !== undefined) state.activeCall = data.activeCall; if (data.radarStyle) { state.settings = Object.assign({}, state.settings || {}, { radarStyle: data.radarStyle }); applyRadarStyle(data.radarStyle); } render(); }
     if (data.action === 'searchResult') { lookup = data.result || lookup; renderLookup(); }
     if (data.action === 'runPlatePending') {

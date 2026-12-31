@@ -81,6 +81,16 @@ exports('ShowDocuments', function(driver, vehicle)
     return true
 end)
 
+exports('CheckId', function(ctx)
+    TriggerEvent('delib_mdt:client:checkId', ctx)
+    return true
+end)
+
+exports('CallCoroner', function(ctx)
+    TriggerEvent('delib_mdt:client:callCoroner', ctx)
+    return true
+end)
+
 exports('LogTow', function(plate, model, color, x, y, z, sourceName)
     TriggerServerEvent('delib_mdt:server:logTow', {
         plate = plate, model = model, color = color, location = DelibMdt.Postals.Describe(x or 0, y or 0, ''), source = sourceName or 'client',

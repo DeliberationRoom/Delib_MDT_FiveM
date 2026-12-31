@@ -19,6 +19,13 @@ function Nui.Send(payload)
     SendNUIMessage(payload)
 end
 
+RegisterNUICallback('setTab', function(data, cb)
+    if DelibMdt.SetLastTab then
+        DelibMdt.SetLastTab(data and data.tab)
+    end
+    cb({ ok = true })
+end)
+
 RegisterNUICallback('close', function(_, cb)
     TriggerEvent('delib_mdt:client:closeWorkspace')
     cb({ ok = true })
@@ -67,6 +74,26 @@ end)
 
 RegisterNUICallback('voidRecord', function(data, cb)
     TriggerServerEvent('delib_mdt:server:voidRecord', data.id, data.voided)
+    cb({ ok = true })
+end)
+
+RegisterNUICallback('deleteRecord', function(data, cb)
+    TriggerServerEvent('delib_mdt:server:deleteRecord', data and data.id)
+    cb({ ok = true })
+end)
+
+RegisterNUICallback('handPaperworkItem', function(data, cb)
+    TriggerServerEvent('delib_mdt:server:handPaperwork', data or {})
+    cb({ ok = true })
+end)
+
+RegisterNUICallback('closePaperwork', function(_, cb)
+    TriggerEvent('delib_mdt:client:paperworkClosed')
+    cb({ ok = true })
+end)
+
+RegisterNUICallback('callCoroner', function(_, cb)
+    TriggerEvent('delib_mdt:client:callCoroner')
     cb({ ok = true })
 end)
 

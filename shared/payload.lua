@@ -357,7 +357,7 @@ function Payload.State(store, sess, officer, playerKey)
         cases = slimCases(store),
         hotlist = copyList(store.hotlist, 40, 16),
         safetyFlags = {},
-        draft = Drafts.Load(store, playerKey),
+        draft = Drafts.Load(store, playerKey) or false,
         towLog = towOut,
         people = {},
         vehicles = {},
