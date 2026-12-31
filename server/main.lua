@@ -172,35 +172,56 @@ RegisterNetEvent('delib_mdt:server:runPlate', function(plate, inVehicle)
     push(src)
 end)
 
+local function paperworkItems(store, officer, recipientName)
+    local ready = Handover.ListReady(store, officer, recipientName)
+    local items = {}
+    for i = 1, #ready do
+        local record = ready[i]
+        items[#items + 1] = {
+            id = record.id,
+            recordType = record.recordType,
+            recordNumber = record.recordNumber,
+            subject = record.subject or '',
+            summary = record.summary or '',
+        }
+    end
+    return items
+end
+
+RegisterNetEvent('delib_mdt:server:listPaperwork', function(recipient)
+    local src = source
+    recipient = recipient or {}
+    local store = Store.Data()
+    local officer = Store.Officer(src)
+    local items = paperworkItems(store, officer, recipient.name)
+    TriggerClientEvent('delib_mdt:client:paperworkList', src, {
+        items = items,
+        recipient = recipient.name or '',
+        handle = recipient.handle or 0,
+        message = #items == 0 and 'No printed warnings, citations, or incident reports for this person.' or nil,
+    })
+end)
+
 RegisterNetEvent('delib_mdt:server:handPaperwork', function(recipient)
     local src = source
     recipient = recipient or {}
     local store = Store.Data()
     local officer = Store.Officer(src)
-    local draft = Drafts.Load(store, Store.PlayerKey(src))
-    local record, sourceKind = Handover.LatestReady(store, officer, draft, recipient.name)
+    local record = nil
+    if recipient.id and recipient.id ~= '' then
+        record = Records.Find(store, recipient.id)
+        if not Handover.IsReady(record, officer, recipient.name) then
+            record = nil
+        end
+    else
+        record = Handover.LatestReady(store, officer, nil, recipient.name)
+    end
     if not record then
         TriggerClientEvent('delib_mdt:client:handPaperworkResult', src, {
             ok = false,
-            message = 'Create or print a citation or warning in the MDT first.',
+            message = 'Print a citation, warning, or incident report for this person first.',
         })
         return
-    end
-    if sourceKind == 'draft' then
-        if (not record.subject or record.subject == '') and recipient.name and recipient.name ~= '' then
-            record.subject = recipient.name
-        end
-        local saved, err = Records.Save(store, record, officer)
-        if not saved then
-            TriggerClientEvent('delib_mdt:client:handPaperworkResult', src, {
-                ok = false,
-                message = err or 'Could not save the draft citation or warning.',
-            })
-            return
-        end
-        record = saved
-        Drafts.Clear(store, Store.PlayerKey(src))
-        bumpShift(src, record)
     end
     Handover.MarkHandedOver(record, recipient)
     local pending = Store.Pending()
@@ -288,6 +309,49 @@ RegisterNetEvent('delib_mdt:server:voidRecord', function(id, voided)
     end
 end)
 
+local function officerForDelete(src)
+    local officer = Store.Officer(src) or {}
+    local merged = {
+        name = officer.name,
+        badge = officer.badge,
+        department = officer.department,
+        unit = officer.unit,
+        rank = officer.rank,
+        supervisor = officer.supervisor,
+        admin = officer.admin,
+    }
+    local core = Resources.Core()
+    if core then
+        local ok, snap = pcall(function()
+            return exports[core]:GetOfficerBySource(src)
+        end)
+        if ok and type(snap) == 'table' then
+            local data = snap.data or snap
+            merged.rank = merged.rank or data.rank or data.gradeName or data.role
+            merged.supervisor = merged.supervisor or data.supervisor or data.isSupervisor
+            merged.admin = merged.admin or data.admin or data.isAdmin
+            merged.permissions = data.permissions or data.perms
+            merged.gradeName = data.gradeName
+            merged.role = data.role
+            merged.title = data.title
+        end
+    end
+    return merged
+end
+
+RegisterNetEvent('delib_mdt:server:deleteRecord', function(id)
+    local src = source
+    local store = Store.Data()
+    local deleted, err = Records.Delete(store, id, officerForDelete(src))
+    if not deleted then
+        TriggerClientEvent('delib_mdt:client:toast', src, 'Records', err == 'forbidden' and 'Only the author or a supervisor can delete this report.' or 'Report not found.', 'error')
+        return
+    end
+    Store.MarkDirty()
+    TriggerClientEvent('delib_mdt:client:toast', src, 'Records', 'Deleted ' .. (deleted.recordNumber or 'report') .. '.', 'success')
+    push(src)
+end)
+
 RegisterNetEvent('delib_mdt:server:printRecord', function(id)
     local src = source
     local store = Store.Data()
@@ -321,6 +385,7 @@ RegisterNetEvent('delib_mdt:server:discardDraft', function()
     local src = source
     Drafts.Clear(Store.Data(), Store.PlayerKey(src))
     Store.MarkDirty()
+    TriggerClientEvent('delib_mdt:client:draftCleared', src)
     push(src)
 end)
 

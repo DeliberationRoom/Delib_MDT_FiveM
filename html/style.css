@@ -294,8 +294,14 @@ main { padding: 10px 12px; overflow: auto; }
 .split { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .person-card, .vehicle-card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
 .flags { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
-.flag { border-color: #7a3040; }
-.flag.on { background: #6d2230; }
+.flag { border-color: var(--line); background: #0b1220; }
+.flag.on { background: #24364f; border-color: #4d6d96; }
+.flag.on[data-flag="Armed"] { background: #6d2230; border-color: #7a3040; }
+.lookup-row { cursor: pointer; }
+.lookup-back { margin-bottom: 8px; }
+.paperwork-panel { min-width: 360px; max-width: 520px; }
+#tab-settings label { display: block; margin: 8px 0; color: var(--muted); font-size: 12px; }
+#tab-settings input { width: 100%; margin-top: 4px; }
 .status-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
 .reader-head { display: flex; justify-content: space-between; align-items: center; }
 .plates { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0; }

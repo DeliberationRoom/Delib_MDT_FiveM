@@ -157,6 +157,8 @@ local function pushHud()
         documents = documents,
         docIndex = docIndex,
         player = { x = location.x, y = location.y },
+        deadNearby = World.ClosestDeadPed(8.0) ~= 0,
+        tab = lastTab,
     })
 end
 
@@ -204,35 +206,42 @@ end)
 
 RegisterNetEvent('delib_mdt:client:closeWorkspace', function()
     if expanded then
-        setWorkspace(true, 'dispatch', false)
+        setWorkspace(true, lastTab or 'dispatch', false)
         return
     end
     setWorkspace(false)
 end)
 
 RegisterNetEvent('delib_mdt:client:collapseWorkspace', function()
-    setWorkspace(true, 'dispatch', false)
+    setWorkspace(true, lastTab or 'dispatch', false)
 end)
 
 RegisterNetEvent('delib_mdt:client:expandWorkspace', function()
-    setWorkspace(true, 'dispatch', true)
+    setWorkspace(true, lastTab or 'dispatch', true)
 end)
 
 RegisterNetEvent('delib_mdt:client:toggleExpanded', function()
     if expanded then
-        setWorkspace(true, 'dispatch', false)
+        setWorkspace(true, lastTab or 'dispatch', false)
     else
-        setWorkspace(true, 'dispatch', true)
+        setWorkspace(true, lastTab or 'dispatch', true)
     end
 end)
 
 RegisterNetEvent('delib_mdt:client:toggleWorkspace', function()
     if expanded then
-        setWorkspace(true, 'dispatch', false)
+        setWorkspace(true, lastTab or 'dispatch', false)
     else
-        setWorkspace(true, 'dispatch', true)
+        setWorkspace(true, lastTab or 'dispatch', true)
     end
 end)
+
+function DelibMdt.SetLastTab(tab)
+    if type(tab) == 'string' and tab ~= '' then
+        lastTab = tab
+    end
+    return lastTab
+end
 
 RegisterNetEvent('delib_mdt:client:openTab', function(tab)
     lastTab = tab or lastTab
@@ -269,6 +278,13 @@ end)
 
 RegisterNetEvent('delib_mdt:client:recordSaved', function(record)
     Nui.Send({ action = 'recordSaved', record = record })
+end)
+
+RegisterNetEvent('delib_mdt:client:draftCleared', function()
+    if lastState then
+        lastState.draft = false
+    end
+    Nui.Send({ action = 'draftCleared' })
 end)
 
 RegisterNetEvent('delib_mdt:client:location', function(info)
@@ -379,40 +395,71 @@ RegisterNetEvent('delib_mdt:client:dismissCard', function()
     pushHud()
 end)
 
+local function resolveCheckTarget(primary, secondary)
+    local ped, vehicle = World.ResolvePed(primary)
+    if ped == 0 and secondary ~= nil then
+        ped, vehicle = World.ResolvePed(secondary)
+    end
+    if ped == 0 then
+        local closest = World.ClosestPed(6.0)
+        if closest then
+            ped, vehicle = World.ResolvePed(closest)
+        end
+    end
+    if ped == 0 then
+        local nearbyVeh = World.ClosestVehicle(8.0)
+        if nearbyVeh then
+            ped, vehicle = World.ResolvePed(nearbyVeh)
+        end
+    end
+    return ped, vehicle
+end
+
 RegisterNetEvent('delib_mdt:client:showId', function(ped, kind)
-    ped = ped or World.ClosestPed(4.0)
-    local person = World.DescribePed(ped)
+    local resolved = resolveCheckTarget(ped)
+    if resolved == 0 then
+        Notify.Send('MDT', 'No person nearby.', 'warning')
+        return
+    end
+    local person = World.DescribePed(resolved)
     if not person then
         Notify.Send('MDT', 'No person nearby.', 'warning')
         return
     end
-    cardPed = ped
-    cardSeat = World.SeatLabel(ped)
+    cardPed = resolved
+    cardSeat = World.SeatLabel(resolved)
     TriggerServerEvent('delib_mdt:server:rememberWorld', { people = { person } })
     TriggerServerEvent('delib_mdt:server:idcard', person, kind, cardSeat)
 end)
 
 RegisterNetEvent('delib_mdt:client:showDocuments', function(driver, vehicle)
-    driver = driver or World.ClosestPed(4.0)
-    vehicle = vehicle or (driver ~= 0 and GetVehiclePedIsIn(driver, false) or 0)
-    local person = World.DescribePed(driver)
-    local veh = vehicle ~= 0 and World.DescribeVehicle(vehicle) or nil
+    local resolved, resolvedVehicle = resolveCheckTarget(driver, vehicle)
+    if resolvedVehicle == 0 and vehicle then
+        local _, fromVehicle = World.ResolvePed(vehicle)
+        resolvedVehicle = fromVehicle
+    end
+    if resolved ~= 0 and (resolvedVehicle == 0) and IsPedInAnyVehicle(resolved, false) then
+        resolvedVehicle = GetVehiclePedIsIn(resolved, false)
+    end
+    local person = resolved ~= 0 and World.DescribePed(resolved) or nil
+    local veh = resolvedVehicle ~= 0 and World.DescribeVehicle(resolvedVehicle) or nil
     if not person then
         Notify.Send('MDT', 'No driver nearby.', 'warning')
         return
     end
-    cardPed = driver
-    cardSeat = World.SeatLabel(driver)
+    cardPed = resolved
+    cardSeat = World.SeatLabel(resolved)
     TriggerServerEvent('delib_mdt:server:rememberWorld', { people = { person }, vehicles = veh and { veh } or {} })
     TriggerServerEvent('delib_mdt:server:documents', person, veh, cardSeat)
 end)
 
 RegisterNetEvent('delib_mdt:client:checkId', function(ctx)
-    local entity = ctx and ctx.entity
-    if entity and IsPedInAnyVehicle(entity, false) then
-        TriggerEvent('delib_mdt:client:showDocuments', entity, GetVehiclePedIsIn(entity, false))
+    ctx = type(ctx) == 'table' and ctx or { entity = ctx }
+    local ped, vehicle = resolveCheckTarget(ctx)
+    if ped ~= 0 and ((vehicle and vehicle ~= 0) or IsPedInAnyVehicle(ped, false) or ctx.seated) then
+        TriggerEvent('delib_mdt:client:showDocuments', ped, vehicle ~= 0 and vehicle or GetVehiclePedIsIn(ped, false))
     else
-        TriggerEvent('delib_mdt:client:showId', entity)
+        TriggerEvent('delib_mdt:client:showId', ped ~= 0 and ped or ctx)
     end
 end)
 
@@ -480,24 +527,119 @@ RegisterNetEvent('delib_mdt:client:runPlateResult', function(result, inVehicle)
     Notify.Send('PLATE CHECK', result.status or 'No record returned.', (#(result.alerts or {}) > 0) and 'warning' or 'info', 6500)
 end)
 
-RegisterNetEvent('delib_mdt:client:handPaperwork', function(ctx)
-    local entity = ctx and (ctx.entity or ctx.ped)
-    if not entity or entity == 0 then
-        entity = World.ClosestPed(4.0)
+local paperworkTarget = nil
+
+local function openPaperworkPicker(ctx)
+    local ped = World.ResolvePed(ctx)
+    if ped == 0 then
+        ped = World.ClosestPed(6.0) or 0
+        if ped ~= 0 then
+            ped = World.ResolvePed(ped)
+        end
     end
-    local person = entity and World.DescribePed(entity) or nil
-    TriggerServerEvent('delib_mdt:server:handPaperwork', {
-        name = person and person.name or (ctx and ctx.name) or '',
-        handle = entity or 0,
+    local person = ped ~= 0 and World.DescribePed(ped) or nil
+    paperworkTarget = {
+        name = person and person.name or (type(ctx) == 'table' and ctx.name) or '',
+        handle = ped or 0,
+    }
+    TriggerServerEvent('delib_mdt:server:listPaperwork', paperworkTarget)
+end
+
+RegisterNetEvent('delib_mdt:client:handPaperwork', function(ctx)
+    openPaperworkPicker(ctx)
+end)
+
+RegisterNetEvent('delib_mdt:client:paperworkList', function(payload)
+    payload = payload or {}
+    Nui.Focus(true)
+    Nui.Send({
+        action = 'paperwork',
+        items = payload.items or {},
+        recipient = payload.recipient or (paperworkTarget and paperworkTarget.name) or '',
+        message = payload.message,
     })
+end)
+
+RegisterNetEvent('delib_mdt:client:paperworkClosed', function()
+    paperworkTarget = nil
+    if not expanded and not interactHeld and not card and not documents then
+        Nui.Focus(false)
+    end
 end)
 
 RegisterNetEvent('delib_mdt:client:handPaperworkResult', function(payload)
     payload = payload or {}
     if payload.ok then
         Notify.Send('MDT', payload.message or 'Paperwork handed over.', 'success', 5000)
+        Nui.Send({ action = 'paperworkDone' })
+        TriggerEvent('delib_mdt:client:paperworkClosed')
     else
-        Notify.Send('MDT', payload.message or 'Create or print a citation or warning in the MDT first.', 'warning', 5500)
+        Notify.Send('MDT', payload.message or 'Print a citation, warning, or incident report for this person first.', 'warning', 5500)
+    end
+end)
+
+local function callCoreCoroner(ped, ctx)
+    local core = World.CoreResource()
+    ctx = type(ctx) == 'table' and ctx or {}
+    if core then
+        local ok, result = pcall(function()
+            return exports[core]:CallCoroner(ped, ctx)
+        end)
+        if ok then
+            return result
+        end
+        TriggerEvent('delib_core:client:callCoroner', {
+            ped = ped,
+            entity = ped,
+            netId = ctx.netId,
+            x = ctx.x,
+            y = ctx.y,
+            z = ctx.z,
+            dead = true,
+        })
+        return { ok = true, via = 'event' }
+    end
+    TriggerEvent('delib_core:client:callCoroner', {
+        ped = ped,
+        entity = ped,
+        netId = ctx.netId,
+        dead = true,
+    })
+    return { ok = false, reason = 'core_missing' }
+end
+
+RegisterNetEvent('delib_mdt:client:callCoroner', function(ctx)
+    ctx = type(ctx) == 'table' and ctx or {}
+    local ped = World.ResolvePed(ctx)
+    if ped == 0 or not World.IsDeadPed(ped) then
+        ped = World.ClosestDeadPed(12.0)
+    end
+    if ped == 0 or not World.IsDeadPed(ped) then
+        Notify.Send('MDT', 'No dead person or body nearby to send the coroner.', 'warning')
+        return
+    end
+    local coords = GetEntityCoords(ped)
+    local netId = 0
+    if type(NetworkGetNetworkIdFromEntity) == 'function' then
+        netId = NetworkGetNetworkIdFromEntity(ped) or 0
+    end
+    local payload = {
+        ped = ped,
+        entity = ped,
+        netId = netId,
+        x = coords.x,
+        y = coords.y,
+        z = coords.z,
+        dead = true,
+    }
+    if not World.CoreResource() then
+        Notify.Send('MDT', 'DELIB_Core is not running, so the coroner cannot be dispatched.', 'warning')
+        return
+    end
+    local result = callCoreCoroner(ped, payload)
+    if type(result) == 'table' and result.ok == false then
+        Notify.Send('MDT', 'Coroner request failed.', 'warning')
+        return
     end
 end)
 
@@ -601,7 +743,7 @@ CreateThread(function()
             DisableControlAction(0, 199, true)
             DisableControlAction(0, 200, true)
             if IsDisabledControlJustPressed(0, 200) or IsControlJustPressed(0, 322) then
-                setWorkspace(true, 'dispatch', false)
+                setWorkspace(true, lastTab or 'dispatch', false)
             end
         end
         Wait(0)

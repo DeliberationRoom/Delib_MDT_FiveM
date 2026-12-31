@@ -45,6 +45,7 @@ loadRoot('shared/court.lua')
 loadRoot('shared/registry.lua')
 loadRoot('shared/remember.lua')
 loadRoot('shared/postals.lua')
+loadRoot('shared/map.lua')
 loadRoot('shared/handover.lua')
 loadRoot('shared/store.lua')
 loadRoot('shared/payload.lua')
@@ -539,31 +540,88 @@ test('RunPlate resolves omitted plates and formats real lookup status', function
     assertTrue(result.status:find('Armed robbery', 1, true) ~= nil)
 end)
 
-test('handPaperwork prefers printed citation or warning then draft', function()
+test('handPaperwork lists printed citations warnings and incident reports only', function()
     local store = StoreLogic.Empty()
     local officer = Config.DefaultOfficer
     local citation = Records.Save(store, { recordType = 'Citation', subject = 'Marcus Hale', fine = 150 }, officer, NOW)
     local warning = Records.Save(store, { recordType = 'Warning', subject = 'Elena Ruiz' }, officer, NOW + 10)
     warning.printed = true
     warning.printedAt = Records.Stamp(NOW + 11)
+    local incident = Records.Save(store, {
+        recordType = 'Incident report',
+        subject = 'Elena Ruiz',
+        suspect = { name = 'Elena Ruiz' },
+        summary = 'Follow-up',
+    }, officer, NOW + 12)
+    incident.printed = true
+    local unprinted = Records.Save(store, { recordType = 'Citation', subject = 'Elena Ruiz', fine = 75 }, officer, NOW + 13)
     local ready, kind = Handover.LatestReady(store, officer, nil, 'Elena Ruiz')
     assertEqual(kind, 'printed')
-    assertEqual(ready.recordNumber, warning.recordNumber)
-    Handover.MarkHandedOver(ready, { name = 'Elena Ruiz', handle = 44 }, NOW + 20)
-    assertTrue(ready.handedOver)
-    assertEqual(ready.handedTo.name, 'Elena Ruiz')
-    assertEqual(ready.handedTo.handle, 44)
+    assertEqual(ready.recordNumber, incident.recordNumber)
+    local listed = Handover.ListReady(store, officer, 'Elena Ruiz')
+    assertEqual(#listed, 2)
+    assertEqual(listed[1].recordNumber, incident.recordNumber)
+    assertEqual(listed[2].recordNumber, warning.recordNumber)
+    Handover.MarkHandedOver(warning, { name = 'Elena Ruiz', handle = 44 }, NOW + 20)
+    assertTrue(warning.handedOver)
+    assertEqual(warning.handedTo.name, 'Elena Ruiz')
+    assertEqual(warning.handedTo.handle, 44)
     ready, kind = Handover.LatestReady(store, officer, nil, 'Marcus Hale')
-    assertEqual(kind, 'issued')
-    assertEqual(ready.recordNumber, citation.recordNumber)
-    citation.handedOver = true
+    assertTrue(ready == nil)
+    assertTrue(kind == nil)
+    assertTrue(citation.printed ~= true)
+    assertTrue(unprinted.printed ~= true)
     local draft = { record = { recordType = 'Citation', subject = 'Priya Shah' } }
     ready, kind = Handover.LatestReady(store, officer, draft, 'Priya Shah')
-    assertEqual(kind, 'draft')
-    assertEqual(ready.subject, 'Priya Shah')
+    assertTrue(ready == nil)
     ready, kind = Handover.LatestReady(store, officer, nil, 'Nobody')
     assertTrue(ready == nil)
     assertTrue(kind == nil)
+    assertTrue(Handover.IsPaperwork('Incident report'))
+    assertTrue(not Handover.IsPaperwork('Arrest report'))
+end)
+
+test('discarded drafts serialize as false so the NUI can clear stale state', function()
+    local store = StoreLogic.Empty()
+    Drafts.Save(store, 'license:abc', { record = { recordType = 'Warning', subject = 'Elena Ruiz' } }, NOW)
+    local snap = Payload.State(store, { duty = 'In Service' }, Config.DefaultOfficer, 'license:abc')
+    assertEqual(snap.draft.record.subject, 'Elena Ruiz')
+    Drafts.Clear(store, 'license:abc')
+    snap = Payload.State(store, { duty = 'In Service' }, Config.DefaultOfficer, 'license:abc')
+    assertTrue(snap.draft == false)
+    local encoded = Json.encode(snap)
+    assertTrue(encoded:find('"draft":false', 1, true) ~= nil)
+end)
+
+test('record delete allows the author or a supervisor and rejects others', function()
+    local store = StoreLogic.Empty()
+    local author = { name = 'Jack Villa', badge = '923', department = 'LSPD', unit = '923' }
+    local report = Records.Save(store, { recordType = 'Incident report', subject = 'Elena Ruiz', summary = 'Test' }, author, NOW)
+    local other = { name = 'Sam Ortiz', badge = '441' }
+    local deleted, err = Records.Delete(store, report.id, other)
+    assertTrue(deleted == nil)
+    assertEqual(err, 'forbidden')
+    assertTrue(Records.Find(store, report.id) ~= nil)
+    deleted = Records.Delete(store, report.id, author)
+    assertEqual(deleted.id, report.id)
+    assertTrue(Records.Find(store, report.id) == nil)
+    local second = Records.Save(store, { recordType = 'Citation', subject = 'Marcus Hale', fine = 50 }, author, NOW + 5)
+    deleted = Records.Delete(store, second.id, { name = 'Chief', badge = '1', rank = 'Captain' })
+    assertEqual(deleted.id, second.id)
+end)
+
+test('map projection places Mission Row PD and Sandy Shores on the satellite image', function()
+    local Map = DelibMdt.Map
+    local mrX, mrY = Map.Project(441.0, -982.0)
+    local sandyX, sandyY = Map.Project(1850.0, 3700.0)
+    assertTrue(Map.InImage(mrX, mrY))
+    assertTrue(Map.InImage(sandyX, sandyY))
+    -- Mission Row sits south of the downtown freeway; Sandy Shores sits on the south shore of Alamo Sea.
+    assertTrue(mrX > 1280 and mrX < 1400, 'MR x ' .. tostring(mrX))
+    assertTrue(mrY > 2100 and mrY < 2220, 'MR y ' .. tostring(mrY))
+    assertTrue(sandyX > 1580 and sandyX < 1700, 'Sandy x ' .. tostring(sandyX))
+    assertTrue(sandyY > 980 and sandyY < 1100, 'Sandy y ' .. tostring(sandyY))
+    assertTrue(sandyY < mrY)
 end)
 
 test('rememberWorld sanitizes fields, caps batches, and bounds registry growth', function()
@@ -1290,6 +1348,7 @@ local SHARED_LOAD_ORDER = {
     'shared/registry.lua',
     'shared/remember.lua',
     'shared/postals.lua',
+    'shared/map.lua',
     'shared/handover.lua',
     'shared/store.lua',
     'shared/payload.lua',
@@ -1724,7 +1783,7 @@ test('shared and client Lua never index os', function()
         'shared/vehicle_colors.lua', 'shared/world_cache.lua', 'shared/lpr.lua', 'shared/runplate.lua',
         'shared/radar.lua', 'shared/dock.lua', 'shared/documents.lua', 'shared/idcard.lua', 'shared/records.lua',
         'shared/cases.lua', 'shared/drafts.lua', 'shared/court.lua', 'shared/registry.lua', 'shared/remember.lua',
-        'shared/postals.lua', 'shared/handover.lua', 'shared/store.lua', 'shared/payload.lua',
+        'shared/postals.lua', 'shared/map.lua', 'shared/handover.lua', 'shared/store.lua', 'shared/payload.lua',
     }
     local client = {
         'client/notify.lua', 'client/world.lua', 'client/lpr.lua', 'client/radar.lua', 'client/nui.lua',

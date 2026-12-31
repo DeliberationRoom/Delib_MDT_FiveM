@@ -251,6 +251,147 @@ function World.DriverOf(vehicle)
     return GetPedInVehicleSeat(vehicle, -1)
 end
 
+local function entityExists(handle)
+    return type(handle) == 'number' and handle ~= 0 and DoesEntityExist(handle)
+end
+
+local function truthy(value)
+    return value == true or value == 1
+end
+
+function World.EntityFromNetId(netId)
+    netId = tonumber(netId)
+    if not netId or netId == 0 then
+        return 0
+    end
+    if type(NetworkDoesEntityExistWithNetworkId) == 'function' and not NetworkDoesEntityExistWithNetworkId(netId) then
+        return 0
+    end
+    if type(NetworkGetEntityFromNetworkId) ~= 'function' then
+        return 0
+    end
+    local entity = NetworkGetEntityFromNetworkId(netId)
+    if entityExists(entity) then
+        return entity
+    end
+    return 0
+end
+
+function World.IsVehicle(entity)
+    if not entityExists(entity) then
+        return false
+    end
+    if type(IsEntityAVehicle) == 'function' then
+        return truthy(IsEntityAVehicle(entity))
+    end
+    return false
+end
+
+function World.IsPed(entity)
+    if not entityExists(entity) then
+        return false
+    end
+    if type(IsEntityAPed) == 'function' then
+        return truthy(IsEntityAPed(entity))
+    end
+    return type(IsPedHuman) == 'function' and truthy(IsPedHuman(entity))
+end
+
+function World.IsDeadPed(ped)
+    if not World.IsPed(ped) then
+        return false
+    end
+    if type(IsPedDeadOrDying) == 'function' and truthy(IsPedDeadOrDying(ped, true)) then
+        return true
+    end
+    if type(IsPedFatallyInjured) == 'function' and truthy(IsPedFatallyInjured(ped)) then
+        return true
+    end
+    if type(IsEntityDead) == 'function' and truthy(IsEntityDead(ped)) then
+        return true
+    end
+    return false
+end
+
+-- Accepts a ped handle, vehicle handle, net id, or interaction ctx from Core/Interactions.
+function World.ResolvePed(target)
+    local ctx = nil
+    if type(target) == 'table' then
+        ctx = target
+        target = ctx.ped or ctx.entity or ctx.driver or ctx.handle
+        if (not target or target == 0) and ctx.netId then
+            target = World.EntityFromNetId(ctx.netId)
+        end
+    elseif type(target) == 'number' and target ~= 0 and not entityExists(target) then
+        local fromNet = World.EntityFromNetId(target)
+        if fromNet ~= 0 then
+            target = fromNet
+        end
+    end
+
+    if World.IsPed(target) then
+        local vehicle = 0
+        if type(IsPedInAnyVehicle) == 'function' and truthy(IsPedInAnyVehicle(target, false)) then
+            vehicle = GetVehiclePedIsIn(target, false)
+        elseif ctx and World.IsVehicle(ctx.vehicle) then
+            vehicle = ctx.vehicle
+        end
+        return target, vehicle
+    end
+
+    local vehicle = 0
+    if World.IsVehicle(target) then
+        vehicle = target
+    elseif ctx and World.IsVehicle(ctx.vehicle) then
+        vehicle = ctx.vehicle
+    elseif ctx and ctx.vehicle then
+        local resolved = ctx.vehicle
+        if not entityExists(resolved) then
+            resolved = World.EntityFromNetId(ctx.vehicleNetId or ctx.vehicle)
+        end
+        if World.IsVehicle(resolved) then
+            vehicle = resolved
+        end
+    end
+
+    if vehicle ~= 0 then
+        local seat = ctx and ctx.occupantSeat
+        if seat == nil then
+            seat = -1
+        end
+        local occupant = GetPedInVehicleSeat(vehicle, seat)
+        if World.IsPed(occupant) then
+            return occupant, vehicle
+        end
+        local driver = GetPedInVehicleSeat(vehicle, -1)
+        if World.IsPed(driver) then
+            return driver, vehicle
+        end
+    end
+    return 0, vehicle
+end
+
+function World.ClosestDeadPed(maxDist)
+    maxDist = maxDist or 8.0
+    local player = PlayerPedId()
+    local origin = GetEntityCoords(player)
+    local best, bestDist = 0, maxDist
+    local handle, ped = FindFirstPed()
+    local ok = true
+    while ok do
+        if ped ~= player and World.IsDeadPed(ped) then
+            local dist = #(GetEntityCoords(ped) - origin)
+            if dist < bestDist then
+                bestDist = dist
+                best = ped
+            end
+        end
+        ok, ped = FindNextPed(handle)
+    end
+    EndFindPed(handle)
+    return best
+end
+
 function World.SeatLabel(ped)
     if not ped or ped == 0 or not DoesEntityExist(ped) then
         return 'ON FOOT'

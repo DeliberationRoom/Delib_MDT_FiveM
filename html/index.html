@@ -143,6 +143,7 @@
                       <div class="call-actions">
                         <button id="btn-new-report" class="primary">New Report</button>
                         <button id="btn-new-arrest">New Arrest Report</button>
+                        <button id="btn-call-coroner" type="button">Call Coroner</button>
                       </div>
                     </article>
                   </section>
@@ -232,12 +233,8 @@
                       <input id="postal-q" placeholder="Postal code" />
                       <button id="btn-postal" class="primary">GO TO POSTAL</button>
                     </div>
-                    <div class="kicker">SETTINGS</div>
-                    <label>Officer name <input id="set-name" /></label>
-                    <label>Unit <input id="set-unit" /></label>
-                    <label>Department <input id="set-dept" /></label>
-                    <label>Badge <input id="set-badge" /></label>
-                    <button id="btn-save-officer">Save Officer</button>
+                    <p class="muted">MAP: SAT · drag to pan · scroll to zoom</p>
+                    <button id="btn-call-coroner-map" type="button">Call Coroner</button>
                   </aside>
                 </div>
               </section>
@@ -263,7 +260,13 @@
               <section id="tab-settings" class="tab-page hidden">
                 <article class="panel">
                   <div class="kicker">SETTINGS</div>
-                  <p>Officer profile is edited on the Map tab. Scale uses the + / - keys on the header.</p>
+                  <p>Scale uses the + / - keys on the header.</p>
+                  <div class="kicker">OFFICER</div>
+                  <label>Officer name <input id="set-name" /></label>
+                  <label>Unit <input id="set-unit" /></label>
+                  <label>Department <input id="set-dept" /></label>
+                  <label>Badge <input id="set-badge" /></label>
+                  <button id="btn-save-officer">Save Officer</button>
                   <div class="kicker">RADAR</div>
                   <div class="btn-row" id="radar-style-row">
                     <button type="button" data-radar-style="slim" class="mode active">SLIM STRIP</button>
@@ -336,6 +339,7 @@
               <button type="button" data-duty="Traffic Stop">Traffic Stop</button>
               <button type="button" data-duty="In Service">Clear / Avail</button>
               <button type="button" data-duty="Backup">Req Backup</button>
+              <button type="button" id="btn-call-coroner-compact">Call Coroner</button>
             </div>
           </div>
         </div>
@@ -375,6 +379,17 @@
       </div>
     </div>
     <div id="receipt" class="receipt hidden"></div>
+    <div id="paperwork-picker" class="modal hidden">
+      <div class="panel paperwork-panel">
+        <div class="kicker">HAND PAPERWORK</div>
+        <h3 id="paperwork-recipient">Recipient</h3>
+        <p class="muted">Printed warnings, citations, and incident reports only.</p>
+        <div id="paperwork-list" class="list"></div>
+        <div class="btn-row">
+          <button id="paperwork-close" type="button">Close</button>
+        </div>
+      </div>
+    </div>
     <div id="confirm" class="modal hidden">
       <div class="panel">
         <p id="confirm-text">End the active call?</p>
