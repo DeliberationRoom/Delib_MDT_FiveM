@@ -13,6 +13,14 @@ local function loadRoot(rel)
     dofile(root .. '/' .. rel)
 end
 
+-- Standalone Lua has `os`; FiveM clients do not. Provide the client clock native for the harness.
+if type(GetCloudTimeAsInt) ~= 'function' then
+    function GetCloudTimeAsInt()
+        return os.time()
+    end
+end
+
+loadRoot('shared/time.lua')
 loadRoot('config.lua')
 loadRoot('shared/json.lua')
 loadRoot('shared/constants.lua')
@@ -42,8 +50,8 @@ loadRoot('shared/store.lua')
 loadRoot('shared/payload.lua')
 
 math.randomseed(923)
-local NOW = os.time({ year = 2026, month = 6, day = 15, hour = 12 })
-local YEAR = os.date('%Y', NOW)
+local NOW = DelibTime.time({ year = 2026, month = 6, day = 15, hour = 12 })
+local YEAR = DelibTime.date('%Y', NOW)
 
 local passed, failed = 0, 0
 local failures = {}
@@ -775,6 +783,8 @@ local function loadClientHarness()
     _G.SetNuiFocusKeepInput = function() end
     _G.TriggerServerEvent = function() end
     _G.GetGameTimer = function() return 0 end
+    _G.GetCloudTimeAsInt = function() return NOW end
+    _G.IsDuplicityVersion = function() return false end
     _G.PlayerPedId = function() return 1 end
     _G.IsPedInAnyVehicle = function() return inVehicle end
     _G.GetVehiclePedIsIn = function() return inVehicle and 10 or 0 end
@@ -1206,6 +1216,375 @@ test('compact dockState still reports radar stacking metrics', function()
     local css = readRoot('html/style.css')
     assertTrue(css:find('.mdt-stage.compact .toughbook { display: none; }', 1, true) ~= nil)
     assertTrue(css:find('width: 540px', 1, true) ~= nil)
+end)
+
+local SHARED_LOAD_ORDER = {
+    'shared/time.lua',
+    'config.lua',
+    'shared/json.lua',
+    'shared/constants.lua',
+    'shared/charges.lua',
+    'shared/keys.lua',
+    'shared/duty.lua',
+    'shared/backup.lua',
+    'shared/wheel.lua',
+    'shared/lookup.lua',
+    'shared/vehicle_colors.lua',
+    'shared/world_cache.lua',
+    'shared/lpr.lua',
+    'shared/runplate.lua',
+    'shared/radar.lua',
+    'shared/dock.lua',
+    'shared/documents.lua',
+    'shared/idcard.lua',
+    'shared/records.lua',
+    'shared/cases.lua',
+    'shared/drafts.lua',
+    'shared/court.lua',
+    'shared/registry.lua',
+    'shared/remember.lua',
+    'shared/postals.lua',
+    'shared/handover.lua',
+    'shared/store.lua',
+    'shared/payload.lua',
+}
+
+local CLIENT_LOAD_ORDER = {
+    'shared/resources.lua',
+    'client/notify.lua',
+    'client/world.lua',
+    'client/lpr.lua',
+    'client/radar.lua',
+    'client/nui.lua',
+    'client/dock.lua',
+    'client/integrations.lua',
+    'client/exports.lua',
+    'client/main.lua',
+}
+
+local function clientSandbox(cloudTime)
+    local env = {
+        os = nil,
+        IsDuplicityVersion = function()
+            return false
+        end,
+        GetCloudTimeAsInt = function()
+            return cloudTime
+        end,
+        DelibMdt = {},
+        RegisterNetEvent = function() end,
+        AddEventHandler = function() end,
+        RegisterCommand = function() end,
+        RegisterKeyMapping = function() end,
+        RegisterNUICallback = function() end,
+        CreateThread = function() end,
+        Wait = function() end,
+        SendNUIMessage = function() end,
+        SetNuiFocus = function() end,
+        SetNuiFocusKeepInput = function() end,
+        TriggerServerEvent = function() end,
+        TriggerEvent = function() end,
+        GetGameTimer = function()
+            return 0
+        end,
+        PlayerPedId = function()
+            return 1
+        end,
+        IsPedInAnyVehicle = function()
+            return false
+        end,
+        GetVehiclePedIsIn = function()
+            return 0
+        end,
+        GetVehicleClass = function()
+            return 18
+        end,
+        GetResourceState = function()
+            return 'stopped'
+        end,
+        GetEntityCoords = function()
+            return { x = 0.0, y = 0.0, z = 0.0 }
+        end,
+        GetStreetNameAtCoord = function()
+            return 0
+        end,
+        GetStreetNameFromHashKey = function()
+            return ''
+        end,
+        FindFirstPed = function()
+            return false, 0
+        end,
+        FindNextPed = function()
+            return false, 0
+        end,
+        EndFindPed = function() end,
+        FindFirstVehicle = function()
+            return false, 0
+        end,
+        FindNextVehicle = function()
+            return false, 0
+        end,
+        EndFindVehicle = function() end,
+        DoesEntityExist = function(entity)
+            return entity == 42
+        end,
+        IsPedHuman = function()
+            return true
+        end,
+        IsPedMale = function()
+            return true
+        end,
+        RegisterPedheadshot = function()
+            return 1
+        end,
+        UnregisterPedheadshot = function() end,
+        IsPedheadshotReady = function()
+            return true
+        end,
+        IsPedheadshotValid = function()
+            return true
+        end,
+        GetPedheadshotTxdString = function()
+            return 'pedmugshot_01'
+        end,
+        IsRawKeyPressed = function()
+            return false
+        end,
+        IsControlPressed = function()
+            return false
+        end,
+        IsDisabledControlPressed = function()
+            return false
+        end,
+        IsControlJustPressed = function()
+            return false
+        end,
+        IsDisabledControlJustPressed = function()
+            return false
+        end,
+        DisableControlAction = function() end,
+        BeginTextCommandThefeedPost = function() end,
+        AddTextComponentSubstringPlayerName = function() end,
+        EndTextCommandThefeedPostTicker = function() end,
+        GetVehicleNumberPlateText = function()
+            return ''
+        end,
+        GetDisplayNameFromVehicleModel = function()
+            return 'sultan'
+        end,
+        GetEntityModel = function()
+            return 123
+        end,
+        GetEntitySpeed = function()
+            return 0.0
+        end,
+        GetEntityHeading = function()
+            return 0.0
+        end,
+        GetPedInVehicleSeat = function()
+            return 0
+        end,
+        GetIsVehiclePrimaryColourCustom = function()
+            return false
+        end,
+        GetVehicleColours = function()
+            return 0, 0
+        end,
+        GetVehicleCustomPrimaryColour = function()
+            return 0, 0, 0
+        end,
+        SetNewWaypoint = function() end,
+        GetPlayerServerId = function()
+            return 1
+        end,
+        PlayerId = function()
+            return 0
+        end,
+    }
+    setmetatable(env, {
+        __index = function(_, key)
+            if key == 'os' then
+                return nil
+            end
+            return _G[key]
+        end,
+    })
+    env._G = env
+    env.exports = setmetatable({}, {
+        __call = function() end,
+        __index = function()
+            return setmetatable({}, {
+                __index = function()
+                    return function()
+                        return nil
+                    end
+                end,
+            })
+        end,
+    })
+    return env
+end
+
+local function loadInto(env, rel)
+    local chunk, err = loadfile(root .. '/' .. rel, 't', env)
+    assertTrue(chunk ~= nil, rel .. ' failed to load: ' .. tostring(err))
+    local ok, loadErr = pcall(chunk)
+    assertTrue(ok, rel .. ' crashed with os=nil: ' .. tostring(loadErr))
+end
+
+test('client DelibTime matches os.date UTC for fixed timestamps', function()
+    local stamps = {
+        0,
+        1,
+        -1,
+        86399,
+        951782400, -- 2000-02-29 00:00:00 UTC
+        1078012800, -- 2004-02-29 00:00:00 UTC
+        NOW,
+        1781524800, -- 2026-06-15 12:00:00 UTC
+        1798761599, -- 2026-12-31 23:59:59 UTC
+    }
+    local formats = {
+        '%Y-%m-%d',
+        '%H:%M',
+        '%m/%d/%Y',
+        '%Y-%m-%d %H:%M:%S',
+        '%Y-%m-%d %H:%M',
+        '%Y%m%d',
+        '%Y',
+    }
+    for i = 1, #stamps do
+        local stamp = stamps[i]
+        for j = 1, #formats do
+            local fmt = formats[j]
+            assertEqual(DelibTime.date(fmt, stamp), os.date('!' .. fmt, stamp), fmt .. ' @ ' .. stamp)
+        end
+        local clientT = DelibTime.date('!*t', stamp)
+        local utcT = os.date('!*t', stamp)
+        assertEqual(clientT.year, utcT.year, 'year @ ' .. stamp)
+        assertEqual(clientT.month, utcT.month, 'month @ ' .. stamp)
+        assertEqual(clientT.day, utcT.day, 'day @ ' .. stamp)
+        assertEqual(clientT.hour, utcT.hour, 'hour @ ' .. stamp)
+        assertEqual(clientT.min, utcT.min, 'min @ ' .. stamp)
+        assertEqual(clientT.sec, utcT.sec, 'sec @ ' .. stamp)
+        assertEqual(clientT.wday, utcT.wday, 'wday @ ' .. stamp)
+        assertEqual(clientT.yday, utcT.yday, 'yday @ ' .. stamp)
+        local starT = DelibTime.date('*t', stamp)
+        assertEqual(starT.year, utcT.year)
+        assertEqual(starT.month, utcT.month)
+        assertEqual(starT.day, utcT.day)
+        assertEqual(DelibTime.isoDate(stamp), os.date('!%Y-%m-%d', stamp))
+        local rebuilt = DelibTime.time({
+            year = utcT.year,
+            month = utcT.month,
+            day = utcT.day,
+            hour = utcT.hour,
+            min = utcT.min,
+            sec = utcT.sec,
+        })
+        assertEqual(rebuilt, stamp, 'round-trip @ ' .. stamp)
+    end
+end)
+
+test('shared and client modules format documents with os=nil', function()
+    local cloudTime = NOW
+    local env = clientSandbox(cloudTime)
+    assertTrue(env.os == nil, 'sandbox os must be nil')
+    for i = 1, #SHARED_LOAD_ORDER do
+        loadInto(env, SHARED_LOAD_ORDER[i])
+    end
+    for i = 1, #CLIENT_LOAD_ORDER do
+        loadInto(env, CLIENT_LOAD_ORDER[i])
+    end
+
+    local Time = env.DelibTime
+    local Documents = env.DelibMdt.Documents
+    local IdCard = env.DelibMdt.IdCard
+    local Records = env.DelibMdt.Records
+    local Registry = env.DelibMdt.Registry
+    local StoreLogic = env.DelibMdt.StoreLogic
+    local World = env.DelibMdt.World
+    assertTrue(Time ~= nil, 'DelibTime missing in sandbox')
+    assertEqual(Time.now(), cloudTime)
+    assertEqual(Time.date('%Y-%m-%d %H:%M:%S', cloudTime), os.date('!%Y-%m-%d %H:%M:%S', cloudTime))
+
+    -- Live crash path: Registry.GeneratePerson -> Documents.Expiry -> documents.lua date('*t')
+    local generated = Registry.GeneratePerson('world-ped-42', true)
+    assertTrue(type(generated.licenseExpiry) == 'string' and generated.licenseExpiry:match('^%d%d%d%d%-%d%d%-%d%d$') ~= nil, generated.licenseExpiry)
+
+    local today = { year = 2026, month = 6, day = 15 }
+    local expiry = Documents.Expiry(today, false, '91XYZ777')
+    assertTrue(expiry:match('^%d%d%d%d%-%d%d%-%d%d$') ~= nil, expiry)
+    local liveExpiry = Documents.Expiry(nil, true, 'live-seed')
+    assertTrue(liveExpiry:match('^%d%d%d%d%-%d%d%-%d%d$') ~= nil, liveExpiry)
+
+    local cards = Documents.BuildCards(
+        { name = 'Elena Ruiz', dob = '1994-11-03', gender = 'Female', license = 'Suspended', licenseNumber = 'E1234567' },
+        { plate = '91XYZ777', model = 'buffalo', color = 'RED', owner = 'Elena Ruiz', registration = 'Expired', insurance = 'Uninsured' }
+    )
+    assertEqual(#cards, 3)
+    assertTrue(cards[1].dob == '11/03/1994' or cards[1].dob == '1994-11-03' or type(cards[1].dob) == 'string')
+    assertTrue(type(cards[1].expiry) == 'string')
+    assertTrue(cards[2].expiry:match('^%d%d%d%d%-%d%d%-%d%d$') ~= nil, cards[2].expiry)
+
+    local dl = IdCard.Build({ name = 'Marcus Hale', dob = '1988-04-12', gender = 'Male', license = 'Valid' })
+    assertEqual(dl.title, 'DRIVER LICENSE')
+    assertEqual(dl.dob, '04/12/1988')
+    assertTrue(type(dl.expiry) == 'string' and dl.expiry ~= '')
+    assertTrue(type(dl.issued) == 'string' and dl.issued ~= '')
+    local id = IdCard.Build({ name = 'Priya Shah', dob = '2001-01-19', gender = 'Female', isMale = false, license = 'None' })
+    assertEqual(id.title, 'IDENTIFICATION CARD')
+    assertEqual(id.dob, '01/19/2001')
+
+    local store = StoreLogic.Empty()
+    local citation = Records.Save(store, {
+        recordType = 'Citation',
+        subject = 'Marcus Hale',
+        charges = { { name = 'Red light violation', fine = 150 } },
+    }, env.Config.DefaultOfficer, cloudTime)
+    assertTrue(citation.recordNumber:match('^CIT%-' .. YEAR) ~= nil, citation.recordNumber)
+    assertEqual(citation.createdAt, Time.date('%Y-%m-%d %H:%M:%S', cloudTime))
+    local report = Records.Save(store, {
+        recordType = 'Incident report',
+        subject = 'Elena Ruiz',
+        location = 'Grove St',
+    }, env.Config.DefaultOfficer, cloudTime)
+    assertEqual(report.recordNumber, 'LSPD' .. YEAR .. '0001')
+    assertEqual(report.createdAt, citation.createdAt)
+
+    local described = World.DescribePed(42)
+    assertTrue(described ~= nil, 'client ped describe must succeed without os')
+    assertTrue(type(described.licenseExpiry) == 'string')
+end)
+
+test('shared and client Lua never index os', function()
+    local function scan(rel)
+        local text = readRoot(rel)
+        local lineNo = 0
+        for line in (text .. '\n'):gmatch('(.-)\n') do
+            lineNo = lineNo + 1
+            local hitsOs = line:match('^os%.') ~= nil or line:match('[^%w_]os%.') ~= nil
+            assertTrue(not hitsOs, rel .. ':' .. lineNo .. ' still references os.')
+        end
+    end
+    local shared = {
+        'shared/time.lua', 'shared/resources.lua', 'shared/json.lua', 'shared/constants.lua', 'shared/charges.lua',
+        'shared/keys.lua', 'shared/duty.lua', 'shared/backup.lua', 'shared/wheel.lua', 'shared/lookup.lua',
+        'shared/vehicle_colors.lua', 'shared/world_cache.lua', 'shared/lpr.lua', 'shared/runplate.lua',
+        'shared/radar.lua', 'shared/dock.lua', 'shared/documents.lua', 'shared/idcard.lua', 'shared/records.lua',
+        'shared/cases.lua', 'shared/drafts.lua', 'shared/court.lua', 'shared/registry.lua', 'shared/remember.lua',
+        'shared/postals.lua', 'shared/handover.lua', 'shared/store.lua', 'shared/payload.lua',
+    }
+    local client = {
+        'client/notify.lua', 'client/world.lua', 'client/lpr.lua', 'client/radar.lua', 'client/nui.lua',
+        'client/dock.lua', 'client/integrations.lua', 'client/exports.lua', 'client/main.lua',
+    }
+    for i = 1, #shared do
+        scan(shared[i])
+    end
+    for i = 1, #client do
+        scan(client[i])
+    end
 end)
 
 print(('\n%d passed, %d failed'):format(passed, failed))

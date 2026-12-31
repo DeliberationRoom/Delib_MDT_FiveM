@@ -115,7 +115,7 @@ end
 function StoreLogic.LogTow(store, entry, now)
     store.towLog = store.towLog or {}
     store.towLog[#store.towLog + 1] = {
-        time = entry.time or os.date('%Y-%m-%d %H:%M', now or os.time()),
+        time = entry.time or DelibTime.date('%Y-%m-%d %H:%M', now or DelibTime.now()),
         plate = Lookup.NormalizePlate(entry.plate),
         model = entry.model or '',
         color = entry.color or '',

@@ -49,7 +49,7 @@ end
 
 function Handover.Register(pending, item, now)
     pending = pending or {}
-    now = now or os.time()
+    now = now or DelibTime.now()
     local lifetime = (Config and Config.HandoverLifetimeSec) or 600
     local nextPending = {}
     for i = 1, #pending do
@@ -138,7 +138,7 @@ function Handover.MarkHandedOver(record, recipient, now)
     end
     recipient = recipient or {}
     record.handedOver = true
-    record.handedAt = os.date('%Y-%m-%d %H:%M:%S', now or os.time())
+    record.handedAt = DelibTime.date('%Y-%m-%d %H:%M:%S', now or DelibTime.now())
     record.handedTo = {
         name = recipient.name or record.subject or '',
         handle = recipient.handle or recipient.ped or 0,
@@ -147,7 +147,7 @@ function Handover.MarkHandedOver(record, recipient, now)
 end
 
 function Handover.Find(pending, handle, name, now)
-    now = now or os.time()
+    now = now or DelibTime.now()
     pending = pending or {}
     for i = #pending, 1, -1 do
         local item = pending[i]

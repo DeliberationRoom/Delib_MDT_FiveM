@@ -7,13 +7,13 @@ local Constants = DelibMdt.Constants
 local Charges = DelibMdt.Charges
 
 function Records.Stamp(now)
-    now = now or os.time()
-    return os.date('%Y-%m-%d %H:%M:%S', now)
+    now = now or DelibTime.now()
+    return DelibTime.date('%Y-%m-%d %H:%M:%S', now)
 end
 
 function Records.Year(now)
-    now = now or os.time()
-    return tonumber(os.date('%Y', now))
+    now = now or DelibTime.now()
+    return tonumber(DelibTime.date('%Y', now))
 end
 
 function Records.NewId()
@@ -27,8 +27,8 @@ function Records.NewId()
 end
 
 function Records.NewCase(now)
-    now = now or os.time()
-    return 'INC-' .. os.date('%Y%m%d', now) .. '-' .. Records.NewId():sub(1, 8):upper()
+    now = now or DelibTime.now()
+    return 'INC-' .. DelibTime.date('%Y%m%d', now) .. '-' .. Records.NewId():sub(1, 8):upper()
 end
 
 function Records.NextIncidentNumber(store, year)
@@ -55,8 +55,8 @@ function Records.NextPrefixedNumber(store, recordType, now)
     local current = tonumber(store.sequences[key]) or 0
     current = current + 1
     store.sequences[key] = current
-    now = now or os.time()
-    return string.format('%s-%s-%04d', prefix, os.date('%Y%m%d', now), current)
+    now = now or DelibTime.now()
+    return string.format('%s-%s-%04d', prefix, DelibTime.date('%Y%m%d', now), current)
 end
 
 function Records.CopyOfficer(officer)
@@ -146,7 +146,7 @@ function Records.Normalize(record)
 end
 
 function Records.Prepare(store, record, officer, now)
-    now = now or os.time()
+    now = now or DelibTime.now()
     Records.Normalize(record)
     record.id = record.id or Records.NewId()
     record.createdAt = record.createdAt or Records.Stamp(now)

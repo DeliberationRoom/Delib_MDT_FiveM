@@ -123,7 +123,7 @@ function Registry.RememberPerson(store, person)
         existing[k] = v
     end
     existing.name = person.name
-    existing.rememberedAt = person.rememberedAt or existing.rememberedAt or os.time()
+    existing.rememberedAt = person.rememberedAt or existing.rememberedAt or DelibTime.now()
     store.registryPeople[key] = existing
     return existing
 end
@@ -139,7 +139,7 @@ function Registry.RememberVehicle(store, vehicle)
         existing[k] = v
     end
     existing.plate = key
-    existing.rememberedAt = vehicle.rememberedAt or existing.rememberedAt or os.time()
+    existing.rememberedAt = vehicle.rememberedAt or existing.rememberedAt or DelibTime.now()
     store.registryVehicles[key] = existing
     if vehicle.owner then
         Registry.RememberPerson(store, { name = vehicle.owner, license = vehicle.ownerLicense })
