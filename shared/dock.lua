@@ -8,6 +8,7 @@ Dock.MinScale = 0.22
 Dock.MaxScale = 0.70
 Dock.StageWidth = 1920
 Dock.StageHeight = 1080
+Dock.RectEpsilon = 0.001
 
 function Dock.ClampScale(scale)
     local n = tonumber(scale) or Dock.DefaultScale
@@ -27,6 +28,20 @@ function Dock.RadarHeight(value)
     return math.floor(n + 0.5)
 end
 
+function Dock.Rect(value)
+    if type(value) ~= 'table' then
+        return nil
+    end
+    local x = tonumber(value.x)
+    local y = tonumber(value.y)
+    local w = tonumber(value.w)
+    local h = tonumber(value.h)
+    if not x or not y or not w or not h then
+        return nil
+    end
+    return { x = x, y = y, w = w, h = h }
+end
+
 function Dock.Empty()
     return {
         radarUp = false,
@@ -34,6 +49,8 @@ function Dock.Empty()
         expanded = false,
         monitorHidden = true,
         radarHeight = 0,
+        compactRect = nil,
+        radarRect = nil,
     }
 end
 
@@ -45,11 +62,27 @@ function Dock.Snapshot(input)
         expanded = input.expanded and true or false,
         monitorHidden = input.monitorHidden and true or false,
         radarHeight = Dock.RadarHeight(input.radarHeight),
+        compactRect = Dock.Rect(input.compactRect),
+        radarRect = Dock.Rect(input.radarRect),
     }
 end
 
 function Dock.Copy(state)
     return Dock.Snapshot(state)
+end
+
+local function rectChanged(a, b)
+    if a == nil and b == nil then
+        return false
+    end
+    if type(a) ~= 'table' or type(b) ~= 'table' then
+        return true
+    end
+    local eps = Dock.RectEpsilon
+    return math.abs((a.x or 0) - (b.x or 0)) > eps
+        or math.abs((a.y or 0) - (b.y or 0)) > eps
+        or math.abs((a.w or 0) - (b.w or 0)) > eps
+        or math.abs((a.h or 0) - (b.h or 0)) > eps
 end
 
 function Dock.Equals(a, b)
@@ -61,6 +94,8 @@ function Dock.Equals(a, b)
         and a.expanded == b.expanded
         and a.monitorHidden == b.monitorHidden
         and a.radarHeight == b.radarHeight
+        and not rectChanged(a.compactRect, b.compactRect)
+        and not rectChanged(a.radarRect, b.radarRect)
 end
 
 function Dock.RadarUp(inVehicle, radarOn, expanded, monitorHidden)
