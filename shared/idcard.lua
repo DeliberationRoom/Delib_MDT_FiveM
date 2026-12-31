@@ -174,9 +174,9 @@ function IdCard.Expired(person, driverLicense, today)
     if not parsed then
         return false
     end
-    today = today or os.date('*t')
-    local stamp = os.time({ year = parsed.year, month = parsed.month, day = parsed.day, hour = 12 })
-    local now = os.time({ year = today.year, month = today.month, day = today.day, hour = 12 })
+    today = today or DelibTime.date('*t')
+    local stamp = DelibTime.time({ year = parsed.year, month = parsed.month, day = parsed.day, hour = 12 })
+    local now = DelibTime.time({ year = today.year, month = today.month, day = today.day, hour = 12 })
     return stamp < now
 end
 

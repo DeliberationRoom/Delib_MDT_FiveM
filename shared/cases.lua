@@ -168,7 +168,7 @@ function Cases.AddFinding(store, caseNumber, heading, text, now)
     if not record then
         return nil, 'case_not_found'
     end
-    local entry = '[FINDING ' .. os.date('%Y-%m-%d %H:%M', now or os.time()) .. '] ' .. tostring(heading or '') .. '\n' .. tostring(text or '')
+    local entry = '[FINDING ' .. DelibTime.date('%Y-%m-%d %H:%M', now or DelibTime.now()) .. '] ' .. tostring(heading or '') .. '\n' .. tostring(text or '')
     local narrative = record.narrative or ''
     if narrative ~= '' then
         narrative = narrative .. '\n\n' .. entry

@@ -123,11 +123,11 @@ function Documents.PolicyNumber(seed)
 end
 
 function Documents.Expiry(today, expired, seed)
-    today = today or os.date('*t')
-    local stamp = os.time({ year = today.year, month = today.month, day = today.day, hour = 12 })
+    today = today or DelibTime.date('*t')
+    local stamp = DelibTime.time({ year = today.year, month = today.month, day = today.day, hour = 12 })
     local h = Documents.Hash(tostring(seed or '') .. 'exp')
     local delta = expired and -(10 + (h % 190)) or (30 + (h % 300))
-    return os.date('%Y-%m-%d', stamp + (delta * 86400))
+    return DelibTime.isoDate(stamp + (delta * 86400))
 end
 
 function Documents.Stamp(status)

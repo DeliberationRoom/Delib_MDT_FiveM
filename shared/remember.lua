@@ -183,7 +183,7 @@ end
 
 function Remember.Apply(store, payload, now)
     payload = payload or {}
-    now = now or os.time()
+    now = now or DelibTime.now()
     local batchMax = (Config and tonumber(Config.RememberBatchMax)) or Constants.RememberBatchMax
     local people = Remember.CapBatch(payload.people, batchMax)
     local vehicles = Remember.CapBatch(payload.vehicles, batchMax)
