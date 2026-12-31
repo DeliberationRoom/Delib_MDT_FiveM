@@ -9,38 +9,65 @@
 <body>
   <div id="app">
     <div id="mdt-stage" class="mdt-stage hidden">
-      <div id="radar-dock" class="radar-dock hidden">
-        <div class="radar-head">
-          <span>RADAR</span>
-          <span id="radar-lock" class="radar-chip">READY</span>
+      <div id="radar-dock" class="radar-dock radar-style-slim hidden">
+        <div class="radar-full">
+          <div class="radar-head">
+            <span>RADAR</span>
+            <span id="radar-lock" class="radar-chip">READY</span>
+          </div>
+          <div class="radar-grid">
+            <div class="radar-cols">
+              <span>ANTENNA</span>
+              <span>TARGET MPH</span>
+              <span>FAST MPH</span>
+              <span>LIMIT</span>
+            </div>
+            <div class="radar-row" id="radar-full-front">
+              <b>FRONT</b>
+              <strong id="radar-front">---</strong>
+              <strong id="radar-front-fast">---</strong>
+              <strong id="radar-front-limit">35</strong>
+            </div>
+            <div class="radar-row" id="radar-full-rear">
+              <b>REAR</b>
+              <strong id="radar-rear">---</strong>
+              <strong id="radar-rear-fast">---</strong>
+              <strong id="radar-rear-limit">35</strong>
+            </div>
+            <div class="radar-row radar-patrol">
+              <b>PATROL</b>
+              <strong id="radar-patrol">0</strong>
+              <strong id="radar-patrol-fast">—</strong>
+              <strong id="radar-limit">35</strong>
+            </div>
+          </div>
+          <div class="radar-keys">F19 RADAR · F21 LOCK · F23 RESET</div>
         </div>
-        <div class="radar-grid">
-          <div class="radar-cols">
-            <span>ANTENNA</span>
-            <span>TARGET MPH</span>
-            <span>FAST MPH</span>
-            <span>LIMIT</span>
+        <div class="radar-slim-row">
+          <span id="radar-status-dot" class="radar-status-dot ready" title="READY" aria-label="READY"></span>
+          <div id="radar-slim-front" class="radar-slim-cell">
+            <span class="radar-slim-label">FRONT</span>
+            <strong id="radar-slim-front-target" class="radar-slim-target">---</strong>
+            <span class="radar-slim-sep">/</span>
+            <em id="radar-slim-front-fast" class="radar-slim-fast">---</em>
+            <span id="radar-slim-front-lock" class="radar-slim-lock hidden">LOCK</span>
           </div>
-          <div class="radar-row">
-            <b>FRONT</b>
-            <strong id="radar-front">---</strong>
-            <strong id="radar-front-fast">---</strong>
-            <strong id="radar-front-limit">35</strong>
+          <div id="radar-slim-rear" class="radar-slim-cell">
+            <span class="radar-slim-label">REAR</span>
+            <strong id="radar-slim-rear-target" class="radar-slim-target">---</strong>
+            <span class="radar-slim-sep">/</span>
+            <em id="radar-slim-rear-fast" class="radar-slim-fast">---</em>
+            <span id="radar-slim-rear-lock" class="radar-slim-lock hidden">LOCK</span>
           </div>
-          <div class="radar-row">
-            <b>REAR</b>
-            <strong id="radar-rear">---</strong>
-            <strong id="radar-rear-fast">---</strong>
-            <strong id="radar-rear-limit">35</strong>
+          <div class="radar-slim-cell radar-slim-patrol">
+            <span class="radar-slim-label">PATROL</span>
+            <strong id="radar-slim-patrol" class="radar-slim-target">0</strong>
           </div>
-          <div class="radar-row radar-patrol">
-            <b>PATROL</b>
-            <strong id="radar-patrol">0</strong>
-            <strong id="radar-patrol-fast">—</strong>
-            <strong id="radar-limit">35</strong>
+          <div class="radar-slim-cell radar-slim-limit">
+            <span class="radar-slim-label">LIM</span>
+            <strong id="radar-slim-limit" class="radar-slim-fast">35</strong>
           </div>
         </div>
-        <div class="radar-keys">F19 RADAR · F21 LOCK · F23 RESET</div>
       </div>
 
       <section id="workspace" class="toughbook">
@@ -237,6 +264,11 @@
                 <article class="panel">
                   <div class="kicker">SETTINGS</div>
                   <p>Officer profile is edited on the Map tab. Scale uses the + / - keys on the header.</p>
+                  <div class="kicker">RADAR</div>
+                  <div class="btn-row" id="radar-style-row">
+                    <button type="button" data-radar-style="slim" class="mode active">SLIM STRIP</button>
+                    <button type="button" data-radar-style="full" class="mode">FULL TABLE</button>
+                  </div>
                   <div class="kicker">LPR ALERTS</div>
                   <div id="alert-toggles"></div>
                 </article>

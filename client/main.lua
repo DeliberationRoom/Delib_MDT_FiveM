@@ -147,6 +147,7 @@ local function pushHud()
             rearVehicle = lpr.rearVehicle,
         },
         radar = RadarClient.Hud(inVehicle, expanded),
+        radarStyle = lastState.settings and lastState.settings.radarStyle or 'slim',
         duty = lastState.duty,
         activeCall = lastState.activeCall,
         newCall = lastState.newCall,

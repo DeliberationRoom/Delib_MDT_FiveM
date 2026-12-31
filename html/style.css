@@ -109,10 +109,91 @@ button.danger { background: #6d2230; border-color: var(--hit); }
 }
 .radar-patrol strong { color: var(--accent); }
 .radar-keys { margin-top: 8px; color: var(--muted); font-size: 14px; letter-spacing: 0.08em; }
+.radar-full { display: none; }
+.radar-dock.radar-style-full .radar-full { display: block; }
+.radar-dock.radar-style-full .radar-slim-row { display: none; }
+.radar-slim-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+}
+.radar-status-dot {
+  flex: 0 0 8px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ok);
+  box-shadow: 0 0 6px var(--ok);
+}
+.radar-status-dot.xmit {
+  background: var(--accent);
+  box-shadow: 0 0 6px var(--accent);
+}
+.radar-status-dot.locked {
+  background: var(--hit);
+  box-shadow: 0 0 6px var(--hit);
+}
+.radar-slim-cell {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  min-width: 0;
+  padding: 2px 6px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: var(--panel);
+}
+.radar-slim-cell.locked {
+  border-color: var(--hit);
+  box-shadow: inset 0 0 0 1px rgba(236, 94, 94, 0.35);
+}
+.radar-slim-label {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+.radar-slim-target {
+  font-family: Consolas, monospace;
+  font-size: 20px;
+  line-height: 1;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+.radar-slim-fast {
+  font-family: Consolas, monospace;
+  font-size: 13px;
+  line-height: 1;
+  font-style: normal;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.radar-slim-sep { color: var(--muted); font-size: 12px; }
+.radar-slim-lock {
+  margin-left: 2px;
+  padding: 1px 4px;
+  border-radius: 999px;
+  border: 1px solid var(--hit);
+  color: var(--hit);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+.radar-slim-target.over, .radar-row strong.over { color: var(--warn); }
+.radar-slim-target.over-hard, .radar-row strong.over-hard { color: var(--hit); }
+.radar-row.locked { box-shadow: inset 0 0 0 1px var(--hit); }
+.radar-slim-patrol .radar-slim-target { color: var(--accent); }
+.radar-slim-limit { margin-left: auto; }
 .mdt-stage.compact .radar-dock {
   left: 0;
   right: 0;
   padding: 10px 12px 12px;
+}
+.mdt-stage.compact .radar-dock.radar-style-slim {
+  padding: 6px 8px 7px;
 }
 .mdt-stage.compact .radar-head span:first-child { font-size: 15px; }
 .mdt-stage.compact .radar-cols { font-size: 13px; }

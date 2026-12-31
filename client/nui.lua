@@ -140,6 +140,11 @@ RegisterNUICallback('saveOfficer', function(data, cb)
     cb({ ok = true })
 end)
 
+RegisterNUICallback('saveSettings', function(data, cb)
+    TriggerServerEvent('delib_mdt:server:saveSettings', data)
+    cb({ ok = true })
+end)
+
 RegisterNUICallback('setDuty', function(data, cb)
     local status = data and data.status
     TriggerServerEvent('delib_mdt:server:setDuty', DelibMdt.Duty.ToLabel(status))

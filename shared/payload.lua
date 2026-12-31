@@ -379,6 +379,9 @@ function Payload.State(store, sess, officer, playerKey)
         callLog = callLog,
         lprAlerts = Config and Config.LprAlerts or {},
         printSounds = not Config or Config.PrintSounds ~= false,
+        settings = {
+            radarStyle = StoreLogic.PlayerSettings(store, playerKey).radarStyle,
+        },
     }
     local flags = store.safetyFlags or {}
     local flagCount = 0

@@ -15,6 +15,7 @@ local state = {
     front = Radar.EmptyAntenna(),
     rear = Radar.EmptyAntenna(),
     lockedReading = nil,
+    lockedAntenna = nil,
 }
 
 local lastScan = 0
@@ -28,6 +29,7 @@ function RadarClient.Toggle()
     if not state.on then
         state.locked = false
         state.lockedReading = nil
+        state.lockedAntenna = nil
     end
     return state.on
 end
@@ -39,6 +41,7 @@ function RadarClient.ToggleLock()
     if state.locked then
         state.locked = false
         state.lockedReading = nil
+        state.lockedAntenna = nil
         return false
     end
     local pick = (state.front.target or 0) >= (state.rear.target or 0) and state.front or state.rear
@@ -46,6 +49,7 @@ function RadarClient.ToggleLock()
         return false
     end
     state.locked = true
+    state.lockedAntenna = pick == state.front and 'front' or 'rear'
     state.lockedReading = {
         speed = pick.target,
         plate = pick.plate,
@@ -58,6 +62,7 @@ end
 function RadarClient.Reset()
     state.locked = false
     state.lockedReading = nil
+    state.lockedAntenna = nil
     state.front.fast = 0
     state.rear.fast = 0
     return true
@@ -137,6 +142,7 @@ function RadarClient.Hud(inVehicle, expanded)
         visible = Radar.ShouldShow(inVehicle, state.on, expanded),
         on = state.on,
         locked = state.locked,
+        lockedAntenna = state.locked and state.lockedAntenna or '',
         patrol = state.patrol,
         limit = state.limit,
         front = state.front,

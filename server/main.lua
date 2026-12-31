@@ -426,6 +426,13 @@ RegisterNetEvent('delib_mdt:server:saveOfficer', function(profile)
     push(src)
 end)
 
+RegisterNetEvent('delib_mdt:server:saveSettings', function(patch)
+    local src = source
+    StoreLogic.SavePlayerSettings(Store.Data(), Store.PlayerKey(src), patch or {})
+    Store.MarkDirty()
+    push(src)
+end)
+
 RegisterNetEvent('delib_mdt:server:setDuty', function(status)
     local src = source
     session(src).duty = Duty.ToLabel(status)
